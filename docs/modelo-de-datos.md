@@ -1,6 +1,6 @@
 # Modelo de datos — Agenda Comuna
 
-Estado: **Fase 2.6, integridad histórica y validación continua, pendiente de validación**. Solo tipos, persistencia y su validación; no hay motor de reglas, semilla ni pantallas nuevas.
+Estado: **Fase 2.7, protección de integridad histórica, pendiente de validación**. Solo tipos, persistencia y su validación; no hay motor de reglas, semilla ni pantallas nuevas.
 
 - **[B] Briefing**: requisito literal del briefing o del encargo.
 - **[T] Decisión técnica**: indicada en las instrucciones de diseño.
@@ -100,6 +100,8 @@ Una sola infracción invalida la copia **entera**: no se escribe nada ni se sust
 
 | Historial | El último `estadoNuevo` de cada registro es **idéntico** al registro actual (comparación estructural, no solo de versión). `revisionEsperada` del comando = `versionAnterior` del evento sobre su objetivo (0 en las creaciones) |
 | Correspondencia | Cada comando aplicado tiene **exactamente un evento sobre su registro objetivo**, y el estado resultante coincide con sus datos. Ningún comando afecta a otros registros, salvo `decidir-solicitud` aprobada: un evento sobre la solicitud y un ajuste (o paso a Finalizado) sobre la organización de partida, vinculado por `solicitudId`, con motivo y partiendo de `versionPartida`. Una solicitud rechazada no genera ajustes |
+| Campos autorizados | Entre el estado anterior y el nuevo de cada evento **solo cambian los campos autorizados por su comando y la versión**. Así quedan protegidos ids, referencias, `creadaEn`, `creadaPor`, partida, motivos, importes y decisiones ya confirmadas (tabla 4.2, columna «Cambia») |
+| Continuidad | El `estadoAnterior` de cada evento es **idéntico** al `estadoNuevo` del evento previo del mismo registro. El primer evento de un registro (incluidos los migrados) no se compara con nada: no se inventan antecedentes |
 | Enteros | Importes, versiones, números de revisión y revisión global son **enteros seguros** (`Number.isSafeInteger`) |
 
 [T] «Hoy» se calcula en la zona horaria de referencia y las pruebas lo fijan explícitamente.
@@ -108,18 +110,18 @@ Una sola infracción invalida la copia **entera**: no se escribe nada ni se sust
 
 Claves exactas; no se admiten datos nulos ni incompletos cuando el comando requiere información.
 
-| Comando | Perfil | Objetivo | `datos` |
-|---|---|---|---|
-| `crear-organizacion` | Operación | organización (revisión esperada 0) | nombre, tipo, localidad, contactoRol, areaTrabajo y fechaUltimoContacto; la etapa resultante es Consulta |
-| `editar-organizacion` | Operación | organización | `{ campos }`: al menos un campo editable; no cambia la etapa |
-| `cambiar-etapa` | Operación | organización | `{ etapa }`: del catálogo y **nunca** `finalizado` |
-| `registrar-contacto` | Operación | organización | `{ fecha }`: real, no futura; no cambia la etapa |
-| `archivar-organizacion` | Operación | organización | `{}`: la confirmación ocurre en la interfaz |
-| `crear-propuesta` | Operación | propuesta (revisión esperada 0) | `{ importe }`: `ImporteUYU` o `null` |
-| `crear-revision-propuesta` | Operación | propuesta | `{ importe }`; no altera las revisiones anteriores |
-| `registrar-decision-comercial` | Revisor | propuesta | `{ revisionId, estado: aceptada/rechazada, motivo }`; solo sobre una revisión pendiente |
-| `crear-solicitud` | Operación | solicitud (revisión esperada 0) | `{ partida, cambios, motivo }` |
-| `decidir-solicitud` | Revisor (≠ creador) | solicitud | `{ decision: aprobada/rechazada }` |
+| Comando | Perfil | Objetivo | `datos` | Cambia (además de `version`) |
+|---|---|---|---|---|
+| `crear-organizacion` | Operación | organización (revisión esperada 0) | nombre, tipo, localidad, contactoRol, areaTrabajo y fechaUltimoContacto | Crea; etapa Consulta |
+| `editar-organizacion` | Operación | organización | `{ campos }`: al menos un campo editable | Solo los `campos` indicados |
+| `cambiar-etapa` | Operación | organización | `{ etapa }`: del catálogo y **nunca** `finalizado` | `etapa` |
+| `registrar-contacto` | Operación | organización | `{ fecha }`: real, no futura | `fechaUltimoContacto` |
+| `archivar-organizacion` | Operación | organización | `{}`: la confirmación ocurre en la interfaz | `archivadaEn` |
+| `crear-propuesta` | Operación | propuesta (revisión esperada 0) | `{ importe }`: `ImporteUYU` o `null` | Crea con la revisión 1 pendiente |
+| `crear-revision-propuesta` | Operación | propuesta | `{ importe }` | Añade una revisión; las anteriores quedan intactas |
+| `registrar-decision-comercial` | Revisor | propuesta | `{ revisionId, estado: aceptada/rechazada, motivo }` | Solo la `decision` de esa revisión, que estaba pendiente |
+| `crear-solicitud` | Operación | solicitud (revisión esperada 0) | `{ partida, cambios, motivo }` | Crea pendiente |
+| `decidir-solicitud` | Revisor (≠ creador) | solicitud | `{ decision: aprobada/rechazada }` | Solicitud: solo `decision`. Si se aprueba, en la organización: solo los campos de la corrección, o `etapa` → Finalizado |
 
 **Reservado para su fase** [B]: la comparación completa entre el estado guardado y el reconstruido a partir de los eventos (conciliación), la migración v1 → v2 (`revision: 1`, `eventos`, `comandosAplicados` y `antecedentesRechazados` vacíos, mismos ids y cantidades, validación completa antes de reemplazar) y restauración.
 
@@ -193,8 +195,11 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
 | Hallazgos de la auditoría (A1–A11) | 11 |
 | Integridad adicional (B1–B15) | 15 |
 | Integridad histórica, Fase 2.6 (H1–H6, R1–R2) | 22 |
+| Protección de integridad histórica, Fase 2.7 (P0–P4) | 5 |
 | Utilidades (nombres, fechas, zona horaria) | 3 |
-| **Total** | **63** |
+| **Total** | **68** |
+
+P1–P4 se escribieron antes de la corrección y fallaban con el validador de la Fase 2.6 (las cuatro copias se aceptaban como válidas).
 
 B9 ahora comprueba un comando **aplicado** del Auditor (`permiso-incoherente`). El caso del antecedente rechazado del Auditor pasa a R1, que debe ser **válido**.
 

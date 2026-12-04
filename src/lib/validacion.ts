@@ -562,9 +562,16 @@ function validarHistorial(d: Obj, cx: Contexto): void {
       exigir(esTexto(e.motivo), "estructura-incompleta", `${ctx}: ajuste sin motivo.`);
     }
 
+    // Continuidad: cada evento parte exactamente del estado que dejó el anterior del mismo registro.
+    // El primer evento de un registro (p. ej. migrado) no se compara con nada: no se inventan antecedentes.
     const previa = ultimaVersion.get(ref.id);
     if (previa !== undefined) {
       exigir(e.versionAnterior === previa, "secuencia-incoherente", `${ctx}: salto de versión en ${ref.id}.`);
+      exigir(
+        iguales(e.estadoAnterior, ultimoEstado.get(ref.id)),
+        "historial-incoherente",
+        `${ctx}: el estado anterior no coincide con el estado nuevo del evento previo de ${ref.id}.`,
+      );
     }
     ultimaVersion.set(ref.id, e.versionNueva as number);
     ultimoEstado.set(ref.id, e.estadoNuevo);
@@ -613,6 +620,17 @@ function validarCorrespondencia(c: Obj, evs: Obj[], ctx: string): void {
   const nuevo = ev.estadoNuevo as Obj;
   const sinCambioDeEtapa = () => nuevo.etapa === ant?.etapa;
 
+  /**
+   * Entre el estado anterior y el nuevo solo pueden cambiar `permitidos` y la versión.
+   * Protege ids, referencias, fechas de creación, motivos, importes y decisiones ya confirmadas.
+   */
+  const soloCambian = (a: Obj | null | undefined, b: Obj, permitidos: readonly string[], quien: string) => {
+    h(a, `${quien}: falta el estado anterior.`);
+    const claves = new Set([...Object.keys(a as Obj), ...Object.keys(b)]);
+    const extra = [...claves].filter((k) => k !== "version" && !permitidos.includes(k) && !iguales((a as Obj)[k], b[k]));
+    h(extra.length === 0, `${quien} modifica campos no autorizados: ${extra.join(", ")}.`);
+  };
+
   switch (tipo) {
     case "crear-organizacion":
       h(
@@ -622,16 +640,20 @@ function validarCorrespondencia(c: Obj, evs: Obj[], ctx: string): void {
       break;
     case "editar-organizacion": {
       const campos = datos.campos as Obj;
+      soloCambian(ant, nuevo, Object.keys(campos), "la edición");
       h(Object.keys(campos).every((k) => iguales(nuevo[k], campos[k])) && sinCambioDeEtapa(), "la edición no coincide con sus datos.");
       break;
     }
     case "cambiar-etapa":
+      soloCambian(ant, nuevo, ["etapa"], "el cambio de etapa");
       h(nuevo.etapa === datos.etapa, "la etapa resultante no coincide con la solicitada.");
       break;
     case "registrar-contacto":
+      soloCambian(ant, nuevo, ["fechaUltimoContacto"], "el registro de contacto");
       h(nuevo.fechaUltimoContacto === datos.fecha && sinCambioDeEtapa(), "el contacto registrado no coincide o cambia la etapa.");
       break;
     case "archivar-organizacion":
+      soloCambian(ant, nuevo, ["archivadaEn"], "el archivado");
       h(ant?.archivadaEn === null && nuevo.archivadaEn !== null && sinCambioDeEtapa(), "el archivado no corresponde.");
       break;
     case "crear-propuesta": {
@@ -647,6 +669,7 @@ function validarCorrespondencia(c: Obj, evs: Obj[], ctx: string): void {
       const a = (ant?.revisiones ?? []) as Obj[];
       const n = nuevo.revisiones as Obj[];
       const ultima = n[n.length - 1];
+      soloCambian(ant, nuevo, ["revisiones"], "la nueva revisión");
       h(
         n.length === a.length + 1 && iguales(n.slice(0, -1), a) && iguales(ultima.importe, datos.importe) &&
           ultima.creadaPor === c.actor && (ultima.decision as Obj).estado === "pendiente",
@@ -659,6 +682,8 @@ function validarCorrespondencia(c: Obj, evs: Obj[], ctx: string): void {
       const n = nuevo.revisiones as Obj[];
       const i = n.findIndex((r) => r.id === datos.revisionId);
       const dn = n[i]?.decision as Obj | undefined;
+      soloCambian(ant, nuevo, ["revisiones"], "la decisión comercial");
+      if (i >= 0 && a[i]) soloCambian(a[i], n[i], ["decision"], `la decisión sobre ${String(datos.revisionId)}`);
       h(
         i >= 0 && a.length === n.length && (a[i].decision as Obj).estado === "pendiente" && dn?.estado === datos.estado &&
           dn?.registradaPor === c.actor && dn?.motivo === datos.motivo &&
@@ -678,6 +703,7 @@ function validarCorrespondencia(c: Obj, evs: Obj[], ctx: string): void {
       const da = ant?.decision as Obj | undefined;
       const dn = nuevo.decision as Obj;
       exigir(nuevo.creadaPor !== c.actor, "permiso-incoherente", `${ctx}: el creador decide su propia solicitud.`);
+      soloCambian(ant, nuevo, ["decision"], "la decisión de la solicitud");
       h(da?.estado === "pendiente" && dn.estado === datos.decision && dn.decisor === c.actor, "la decisión no coincide con el comando.");
       if (datos.decision === "rechazada") {
         h(otros.length === 0, "una solicitud rechazada no genera ajustes.");
@@ -694,6 +720,12 @@ function validarCorrespondencia(c: Obj, evs: Obj[], ctx: string): void {
       h(ajuste.solicitudId === objetivo.id && esTexto(ajuste.motivo), "el ajuste no está vinculado a la solicitud o no tiene motivo.");
       h(ajuste.versionAnterior === partida.versionPartida, "el ajuste no parte de la versión de partida.");
       const cambios = nuevo.cambios as Obj;
+      soloCambian(
+        ajuste.estadoAnterior as Obj,
+        org,
+        cambios.tipo === "paso-a-finalizado" ? ["etapa"] : Object.keys(cambios.campos as Obj),
+        "el ajuste",
+      );
       if (cambios.tipo === "paso-a-finalizado") {
         h(org.etapa === "finalizado", "el paso a Finalizado autorizado no deja la organización en Finalizado.");
       } else {

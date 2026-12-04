@@ -4,7 +4,7 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 2.6, con integridad histórica y validación continua, pendiente de validación.** Están hechas la estructura base, la identidad visual y el modelo de datos (tipos, persistencia y validación de copias). Todavía no hay motor de reglas, ni semilla, ni pantallas de gestión.
+**Estado: Fase 2.7, con protección de integridad histórica, pendiente de validación.** Están hechas la estructura base, la identidad visual y el modelo de datos (tipos, persistencia y validación de copias). Todavía no hay motor de reglas, ni semilla, ni pantallas de gestión.
 
 Stack: Vite + React 18 + TypeScript + Tailwind CSS 3, compatible con Lovable.
 Datos: solo `localStorage`, en una única clave (`agenda-comuna:estado`). No hay backend ni servicios externos; las tipografías van empaquetadas con `@fontsource`.

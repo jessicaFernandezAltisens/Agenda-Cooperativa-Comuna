@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CLAVE_PERSISTENCIA, estadoVacio, guardarEstado, leerEstado } from "@/lib/storage";
 import { esFechaCalendario, hoyEnReferencia, normalizarNombre } from "@/lib/validacion";
-import { copiaConAjusteAprobado, copiaV1, copiaV2, HOY, type Copia } from "./fixtures";
+import {
+  copiaConAjusteAprobado,
+  copiaConDecisionComercial,
+  copiaV1,
+  copiaV2,
+  HOY,
+  type Copia,
+} from "./fixtures";
 
 // localStorage simulado: cuenta escrituras para demostrar que no se escribe nada.
 const almacen = new Map<string, string>();
@@ -453,6 +460,43 @@ describe("Fase 2.6 · Integridad histórica", () => {
     const c = copiaV2();
     c.eventos[0].comandoId = c.antecedentesRechazados[0].comando.id;
     esperarInvalida(c, "referencia-inexistente");
+  });
+});
+
+describe("Fase 2.7 · Protección de integridad histórica", () => {
+  it("P0. registrar una decisión comercial sin tocar nada más es válido", () => {
+    esperarValida(copiaConDecisionComercial());
+  });
+
+  it("P1. registrar contacto modifica también un campo no autorizado", () => {
+    const c = copiaV2();
+    c.organizaciones[0].nombre = "Nombre Cambiado";
+    c.eventos[0].estadoNuevo.nombre = "Nombre Cambiado";
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  it("P2. registrar una decisión comercial modifica el importe histórico de esa revisión", () => {
+    const c = copiaConDecisionComercial();
+    const importe = { moneda: "UYU", centesimos: 99900 };
+    c.propuestas[0].revisiones[1].importe = importe;
+    c.eventos[1].estadoNuevo.revisiones[1].importe = { ...importe };
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  it("P3. aprobar una corrección modifica campos no incluidos en la solicitud", () => {
+    const c = copiaConAjusteAprobado();
+    c.organizaciones[0].localidad = "Localidad No Pedida";
+    c.eventos[2].estadoNuevo.localidad = "Localidad No Pedida";
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  it("P4. estadoAnterior de un evento consecutivo distinto del estadoNuevo del anterior", () => {
+    const c = copiaConAjusteAprobado();
+    // evt_4 parte de un estado que nunca produjo evt_1, aunque las versiones encajan (2 → 3).
+    c.eventos[2].estadoAnterior.localidad = "Localidad Inventada";
+    c.eventos[2].estadoNuevo.localidad = "Localidad Inventada";
+    c.organizaciones[0].localidad = "Localidad Inventada";
+    esperarInvalida(c, "historial-incoherente");
   });
 });
 

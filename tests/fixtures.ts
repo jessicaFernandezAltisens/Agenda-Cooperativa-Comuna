@@ -240,3 +240,49 @@ export function copiaConAjusteAprobado(): Copia {
   );
   return c;
 }
+
+/** Copia válida con `registrar-decision-comercial` (revisión 2): la revisión 2 de prp_a pasa a aceptada. */
+export function copiaConDecisionComercial(): Copia {
+  const c = copiaV2();
+  const anterior = structuredClone(c.propuestas[0]);
+  const nuevo = structuredClone(anterior);
+  nuevo.version = 4;
+  nuevo.revisiones[1].decision = {
+    estado: "aceptada",
+    registradaPor: "act_revisor",
+    registradaEn: T("2026-11-25"),
+    motivo: null,
+  };
+  c.revision = 2;
+  c.propuestas[0] = structuredClone(nuevo);
+  c.comandosAplicados.push({
+    comando: {
+      id: "cmd_3",
+      tipo: "registrar-decision-comercial",
+      entidad: { tipo: "propuesta", id: "prp_a" },
+      actor: "act_revisor",
+      instante: T("2026-11-25"),
+      revisionEsperada: 3,
+      datos: { revisionId: "rpc_2", estado: "aceptada", motivo: null },
+    },
+    eventoIds: ["evt_3"],
+    revision: 2,
+  });
+  c.eventos.push({
+    id: "evt_3",
+    comandoId: "cmd_3",
+    entidad: { tipo: "propuesta", id: "prp_a" },
+    actor: "act_revisor",
+    perfil: "revisor",
+    instante: T("2026-11-25"),
+    versionAnterior: 3,
+    versionNueva: 4,
+    revisionGlobal: 2,
+    estadoAnterior: anterior,
+    estadoNuevo: structuredClone(nuevo),
+    efecto: "Revisión 2 aceptada",
+    solicitudId: null,
+    motivo: null,
+  });
+  return c;
+}
