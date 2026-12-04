@@ -6,7 +6,7 @@ CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
 **Estado: Fase 2.7, con protección de integridad histórica, pendiente de validación.** Están hechas la estructura base, la identidad visual y el modelo de datos (tipos, persistencia y validación de copias). Todavía no hay motor de reglas, ni semilla, ni pantallas de gestión.
 
-Stack: Vite + React 18 + TypeScript + Tailwind CSS 3, compatible con Lovable.
+Stack: Vite + React 18 + TypeScript + Tailwind CSS 3.
 Datos: solo `localStorage`, en una única clave (`agenda-comuna:estado`). No hay backend ni servicios externos; las tipografías van empaquetadas con `@fontsource`.
 
 > Los perfiles (Operación, Revisor, Auditor) son de demostración. **No son seguridad real.**
@@ -26,11 +26,6 @@ npm test           # pruebas automatizadas (Vitest)
 Comprobación completa desde cero: `npm ci && npm run build && npm test`.
 
 GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en cada push y pull request hacia `main`.
-
-## Llevarlo a Lovable
-
-1. Conecta este repositorio de GitHub desde Lovable.
-2. Lovable detecta Vite + Tailwind y el alias `@/` → `src/` sin configuración extra.
 
 ## Estructura
 
