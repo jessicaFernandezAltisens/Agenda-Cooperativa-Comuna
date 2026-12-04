@@ -35,8 +35,11 @@ export interface ExportacionCsv {
   readonly organizacionIds: readonly OrganizacionId[];
 }
 
-/** Fuentes que la conciliación compara entre sí. */
-export type FuenteConciliacion = "registros" | "fichas" | "contadores" | "exportacion";
+/**
+ * Fuentes que la conciliación compara entre sí.
+ * "eventos": estado reconstruido a partir de los eventos (implementación completa en su fase).
+ */
+export type FuenteConciliacion = "registros" | "eventos" | "fichas" | "contadores" | "exportacion";
 
 export interface ComparacionConciliacion {
   readonly origen: FuenteConciliacion;

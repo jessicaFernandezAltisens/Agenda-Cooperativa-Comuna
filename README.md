@@ -2,7 +2,7 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 2.4, con el modelo de datos corregido tras la auditoría y pendiente de validación.** Están hechas la estructura base, la identidad visual y el modelo de datos (tipos y persistencia). Todavía no hay motor de reglas, ni semilla, ni pantallas de gestión.
+**Estado: Fase 2.5, con validación de integridad y pruebas, pendiente de validación.** Están hechas la estructura base, la identidad visual y el modelo de datos (tipos, persistencia y validación de copias). Todavía no hay motor de reglas, ni semilla, ni pantallas de gestión.
 
 Stack: Vite + React 18 + TypeScript + Tailwind CSS 3, compatible con Lovable.
 Datos: solo `localStorage`, en una única clave (`agenda-comuna:estado`). No hay backend ni servicios externos; las tipografías van empaquetadas con `@fontsource`.
@@ -18,7 +18,10 @@ npm install
 npm run dev        # http://localhost:8080
 npm run build      # comprueba tipos y compila en /dist
 npm run preview    # sirve la versión compilada
+npm test           # pruebas automatizadas (Vitest)
 ```
+
+Comprobación completa desde cero: `npm ci && npm run build && npm test`.
 
 ## Llevarlo a Lovable
 
@@ -28,7 +31,9 @@ npm run preview    # sirve la versión compilada
 ## Estructura
 
 ```
-├── docs/modelo-de-datos.md        # modelo, reglas, permisos y pendientes
+├── docs/modelo-de-datos.md        # modelo, reglas, permisos, validación y pendientes
+├── tests/                         # pruebas automatizadas y datos ficticios
+├── vitest.config.ts
 ├── index.html                     # lang="es-UY"
 ├── public/favicon.svg
 ├── tailwind.config.ts             # paleta, tipografías y sombras del pizarrón
@@ -43,6 +48,7 @@ npm run preview    # sirve la versión compilada
     │   └── app.ts                 # zona horaria de referencia (America/Montevideo)
     ├── lib/
     │   ├── storage.ts             # lectura clasificada y escritura protegida de la clave única
+    │   ├── validacion.ts          # validación de integridad de copias v1/v2
     │   └── perfilActivo.tsx       # perfil de demo elegido (en memoria)
     ├── types/                     # modelo de datos
     │   ├── comun.ts · organizacion.ts

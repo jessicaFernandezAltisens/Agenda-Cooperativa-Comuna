@@ -1,6 +1,6 @@
 # Modelo de datos — Agenda Comuna
 
-Estado: **Fase 2.4, correcciones de auditoría, pendiente de validación**. Solo tipos y persistencia; no hay motor de reglas, semilla ni pantallas nuevas.
+Estado: **Fase 2.5, validación de integridad y pruebas, pendiente de validación**. Solo tipos, persistencia y su validación; no hay motor de reglas, semilla ni pantallas nuevas.
 
 - **[B] Briefing**: requisito literal del briefing o del encargo.
 - **[T] Decisión técnica**: indicada en las instrucciones de diseño.
@@ -77,11 +77,30 @@ Una única clave: `agenda-comuna:estado` [B].
 | `formato-desconocido` | `schemaVersion` distinto de 1 o 2 | **No** |
 | `invalida` | Ilegible o truncada, incompleta, ids duplicados, referencias inexistentes o secuencia incoherente | **No** |
 
-- Ninguna copia es válida solo por su `schemaVersion` [B].
+- Ninguna copia es válida solo por su `schemaVersion` [B]: `lib/validacion.ts` la valida entera (sección 4.1).
 - Las copias inválidas no se sustituyen por un estado vacío [B]: la app avisa «No pudimos usar los datos guardados. Quedaron intactos.».
 - `guardarEstado` vuelve a leer y valida tanto la copia actual como el estado nuevo antes de escribir [T].
 
-**Reservado para su fase** [B]: migración v1 → v2 (`revision: 1`, `eventos`, `comandosAplicados` y `antecedentesRechazados` vacíos, mismos ids y cantidades, validación completa antes de reemplazar) y restauración.
+### 4.1 Validación de integridad (`lib/validacion.ts`) [B]
+
+Una sola infracción invalida la copia **entera**: no se escribe nada ni se sustituye por un estado vacío.
+
+| Ámbito | Comprobaciones |
+|---|---|
+| Forma | Claves exactas en cada objeto (ni ausentes ni desconocidas), tipos de dato correctos y textos obligatorios no vacíos |
+| Catálogos | Etapa, tipo, área, actor, estados de decisión, tipo de solicitud, tipo de comando, código de rechazo y moneda `UYU` |
+| Fechas | Fechas de calendario reales (sin 30 de febrero), instantes ISO en UTC y último contacto nunca posterior a «hoy» en America/Montevideo |
+| Unicidad | Ids únicos en toda la copia; nombres únicos sin distinguir mayúsculas ni tildes, archivadas incluidas |
+| Referencias | Existencia **y tipo**: propuesta → organización, partida → organización, comando → registro objetivo, evento → comando aplicado, registro y solicitud |
+| Propuestas | Al menos una revisión; números 1…N encadenados; solo la última puede no estar rechazada; decisión completa y coherente con su estado; registra un Revisor distinto del creador; importe en centésimos enteros ≥ 0 |
+| Solicitudes | Cambios solo en campos autorizados; versión de partida ≤ versión actual; decide un Revisor distinto del creador |
+| Comandos aplicados | Comando completo; el actor no es Auditor; al menos un evento; revisiones consecutivas que terminan en la revisión global |
+| Antecedentes rechazados | Comando completo, código del catálogo, `sintetico: true` y sin eventos |
+| Eventos | Campos completos; incluidos en los `eventoIds` de su comando; mismo actor y su perfil; `versionNueva = versionAnterior + 1`; estados anterior y nuevo con su id y versión; misma revisión global que su comando; si tienen solicitud, debe estar aprobada y llevar motivo; versiones encadenadas por registro hasta la versión actual |
+
+[T] «Hoy» se calcula en la zona horaria de referencia y las pruebas lo fijan explícitamente.
+
+**Reservado para su fase** [B]: la comparación completa entre el estado guardado y el reconstruido a partir de los eventos (conciliación), la migración v1 → v2 (`revision: 1`, `eventos`, `comandosAplicados` y `antecedentesRechazados` vacíos, mismos ids y cantidades, validación completa antes de reemplazar) y restauración.
 
 ## 5. Contadores
 
@@ -135,7 +154,7 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
 
 ## 9. Conciliación y exportación [B]
 
-- **Fuentes que se comparan**: registros fuente, fichas, contadores y exportación (`FuenteConciliacion`). No se guarda ningún contador.
+- **Fuentes que se comparan**: registros fuente, **eventos** (estado reconstruido; implementación completa en su fase), fichas, contadores y exportación (`FuenteConciliacion`). No se guarda ningún contador.
 - **Exportación**: un CSV con exactamente las organizaciones del filtro vigente (`ExportacionCsv`).
 - **Estado inicial y movimientos** [T]: se derivan sin guardarse.
   - `revisionInicial` = `revision` − número de comandos aplicados.
@@ -143,7 +162,22 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
   - Los movimientos son los eventos.
   - Una copia migrada no tiene movimientos y **nunca se inventan eventos** [B].
 
-## 10. Pendientes
+## 10. Pruebas automatizadas
+
+`tests/storage.test.ts`, con datos ficticios de `tests/fixtures.ts` y un `localStorage` simulado que cuenta las escrituras. Cada copia inválida debe clasificarse como `invalida` con su motivo, no producir ninguna escritura y quedar intacta.
+
+| Grupo | Casos |
+|---|---|
+| Clasificación y protección | 12 |
+| Hallazgos de la auditoría (A1–A11) | 11 |
+| Integridad adicional (B1–B15) | 15 |
+| Utilidades (nombres, fechas, zona horaria) | 3 |
+
+```bash
+npm ci && npm run build && npm test
+```
+
+## 11. Pendientes
 
 | # | Pregunta |
 |---|---|

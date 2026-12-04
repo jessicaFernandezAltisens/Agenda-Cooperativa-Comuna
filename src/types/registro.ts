@@ -14,19 +14,22 @@ export type RefEntidad =
   | { readonly tipo: "solicitud"; readonly id: SolicitudId };
 
 /** Únicos cambios posibles. Sin borrado, desarchivado, retirada ni edición genérica de decisiones. */
-export type TipoComando =
+export const TIPOS_COMANDO = [
   // Flujos originales (Operación)
-  | "crear-organizacion" // etapa inicial: consulta
-  | "editar-organizacion" // solo CampoEditableOrganizacion
-  | "cambiar-etapa" // selección manual; nunca hacia "finalizado"
-  | "registrar-contacto" // actualiza fechaUltimoContacto, no toca la etapa
-  | "archivar-organizacion" // Operación, con confirmación
-  | "crear-propuesta" // crea la propuesta y su revisión 1
-  | "crear-revision-propuesta"
-  | "registrar-decision-comercial" // Revisor
+  "crear-organizacion", // etapa inicial: consulta
+  "editar-organizacion", // solo CampoEditableOrganizacion
+  "cambiar-etapa", // selección manual; nunca hacia "finalizado"
+  "registrar-contacto", // actualiza fechaUltimoContacto, no toca la etapa
+  "archivar-organizacion", // Operación, con confirmación
+  "crear-propuesta", // crea la propuesta y su revisión 1
+  "crear-revision-propuesta",
+  "registrar-decision-comercial", // Revisor
   // Solicitudes (corrección o paso a Finalizado)
-  | "crear-solicitud" // Operación
-  | "decidir-solicitud"; // Revisor distinto del creador
+  "crear-solicitud", // Operación
+  "decidir-solicitud", // Revisor distinto del creador
+] as const;
+
+export type TipoComando = (typeof TIPOS_COMANDO)[number];
 
 export interface Comando<D = unknown> {
   /**
@@ -47,12 +50,15 @@ export interface Comando<D = unknown> {
   readonly datos: D;
 }
 
-export type CodigoRechazo =
-  | "conflicto-version" // revisionEsperada ≠ versión actual del registro objetivo
-  | "id-reutilizado" // mismo id con datos distintos
-  | "sin-permiso"
-  | "datos-invalidos"
-  | "regla-incumplida";
+export const CODIGOS_RECHAZO = [
+  "conflicto-version", // revisionEsperada ≠ versión actual del registro objetivo
+  "id-reutilizado", // mismo id con datos distintos
+  "sin-permiso",
+  "datos-invalidos",
+  "regla-incumplida",
+] as const;
+
+export type CodigoRechazo = (typeof CODIGOS_RECHAZO)[number];
 
 /**
  * Comando aplicado, tal como se persiste en v2. Inmutable.

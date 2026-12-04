@@ -34,10 +34,14 @@ export type PersistenciaConocida = PersistenciaV1 | PersistenciaV2;
 /** Por qué una copia es inválida. Se rechaza ÍNTEGRAMENTE y nunca se sobrescribe. */
 export type MotivoCopiaInvalida =
   | "json-invalido" // truncada o ilegible
-  | "estructura-incompleta"
+  | "estructura-incompleta" // campos ausentes, desconocidos o de tipo incorrecto
+  | "valor-fuera-de-catalogo" // etapa, tipo, área, actor, estado o comando inexistente
+  | "fecha-invalida" // fecha o instante imposible, o fecha de contacto futura
   | "ids-duplicados"
-  | "referencia-inexistente"
-  | "secuencia-incoherente";
+  | "nombre-duplicado" // sin distinguir mayúsculas ni tildes
+  | "referencia-inexistente" // o de tipo incompatible
+  | "secuencia-incoherente" // revisiones, versiones o cadenas rotas
+  | "decision-incoherente"; // decisor = creador, perfil no autorizado, campos de decisión mal formados
 
 /** Resultado de leer la clave única. Solo "inexistente" y "valida" permiten escribir. */
 export type LecturaPersistencia =
