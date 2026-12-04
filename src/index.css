@@ -1,0 +1,82 @@
+@import "@fontsource/space-grotesk/500.css";
+@import "@fontsource/space-grotesk/700.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply bg-papel text-carbon font-texto antialiased;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Fondo papel cuadriculado, como hoja de pizarrón de asamblea */
+  body {
+    @apply min-h-screen;
+    background-color: #f3efe6;
+    background-image:
+      linear-gradient(rgba(75, 93, 42, 0.07) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(75, 93, 42, 0.07) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-titulo tracking-tight;
+  }
+
+  /* Foco siempre visible al navegar con teclado */
+  :focus-visible {
+    outline: 3px solid #22252a;
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+@layer components {
+  /* Enlace para saltar directo al contenido */
+  .saltar-contenido {
+    @apply sr-only;
+  }
+  .saltar-contenido:focus {
+    @apply not-sr-only fixed left-3 top-3 z-50 rounded-md bg-mostaza px-4 py-2 font-titulo font-bold text-carbon shadow-pizarron-sm;
+  }
+
+  /* Hoja clavada en el pizarrón */
+  .hoja {
+    @apply relative rounded-md border-2 border-carbon bg-blanco shadow-pizarron;
+  }
+
+  /* Chincheta decorativa */
+  .chincheta {
+    @apply absolute -top-2 left-1/2 h-4 w-4 -translate-x-1/2 rounded-full border-2 border-carbon bg-mostaza;
+  }
+
+  /* Botones base, listos para la próxima fase */
+  .boton {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md border-2 border-carbon px-4 py-2 font-titulo font-bold transition-transform;
+  }
+  .boton:active {
+    @apply translate-x-[2px] translate-y-[2px] shadow-none;
+  }
+  .boton-primario {
+    @apply boton bg-oliva text-blanco shadow-pizarron-sm hover:bg-[#3e4d22];
+  }
+  .boton-secundario {
+    @apply boton bg-blanco text-carbon shadow-pizarron-sm hover:bg-papel;
+  }
+}
