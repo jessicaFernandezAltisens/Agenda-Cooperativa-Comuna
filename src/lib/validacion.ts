@@ -12,7 +12,8 @@ import { ETAPAS } from "@/config/etapas";
 import { ACTORES_DEMO, type PerfilId } from "@/config/perfiles";
 import type { MotivoCopiaInvalida } from "@/types/persistencia";
 import { TIPOS_ORGANIZACION } from "@/types/organizacion";
-import { CODIGOS_RECHAZO, TIPOS_COMANDO } from "@/types/registro";
+import { COMANDOS_DE_CREACION, PERFIL_POR_COMANDO } from "@/config/permisos";
+import { CODIGOS_RECHAZO, TIPOS_COMANDO, type TipoComando } from "@/types/registro";
 
 type Obj = Record<string, unknown>;
 type TipoRegistro = "organizacion" | "propuesta" | "solicitud";
@@ -38,8 +39,8 @@ function exigir(condicion: unknown, motivo: MotivoCopiaInvalida, detalle: string
 
 const esObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const esTexto = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
-const esEntero = (v: unknown, min: number): v is number =>
-  typeof v === "number" && Number.isInteger(v) && v >= min;
+/** Entero seguro (sin pérdida de precisión en JavaScript) y mayor o igual que `min`. */
+const esEntero = (v: unknown, min: number): v is number => Number.isSafeInteger(v) && (v as number) >= min;
 
 const PREFIJO: Record<TipoRegistro, string> = { organizacion: "org", propuesta: "prp", solicitud: "sol" };
 const idCon = (v: unknown, prefijo: string): v is string =>
@@ -137,6 +138,49 @@ function validarCampo(campo: string, v: unknown, hoy: string, ctx: string): void
   }
 }
 
+function validarImporte(v: unknown, ctx: string): void {
+  if (v === null) return;
+  exigirObjeto(v, `${ctx}.importe`);
+  exigirClaves(v, ["moneda", "centesimos"], `${ctx}.importe`);
+  exigir(v.moneda === "UYU", "valor-fuera-de-catalogo", `${ctx}: moneda distinta de UYU.`);
+  exigir(esEntero(v.centesimos, 0), "estructura-incompleta", `${ctx}: importe no entero seguro o negativo.`);
+}
+
+/** Cambios de organización: al menos un campo, todos editables y válidos. */
+function validarCampos(v: unknown, hoy: string, ctx: string): asserts v is Obj {
+  exigirObjeto(v, ctx);
+  const campos = Object.keys(v);
+  exigir(campos.length > 0, "estructura-incompleta", `${ctx}: sin campos.`);
+  for (const campo of campos) {
+    exigir(CAMPOS_EDITABLES.includes(campo), "estructura-incompleta", `${ctx}: campo no autorizado ${campo}.`);
+    validarCampo(campo, v[campo], hoy, ctx);
+  }
+}
+
+function validarPartida(v: unknown, ctx: string): asserts v is Obj {
+  exigirObjeto(v, ctx);
+  exigirClaves(v, ["entidad", "versionPartida"], ctx);
+  exigirObjeto(v.entidad, `${ctx}.entidad`);
+  exigirClaves(v.entidad, ["tipo", "id"], `${ctx}.entidad`);
+  exigir(
+    v.entidad.tipo === "organizacion" && idCon(v.entidad.id, "org"),
+    "referencia-inexistente",
+    `${ctx}: la partida debe ser una organización.`,
+  );
+  exigir(esEntero(v.versionPartida, 1), "secuencia-incoherente", `${ctx}: versión de partida inválida.`);
+}
+
+function validarCambios(v: unknown, hoy: string, ctx: string): asserts v is Obj {
+  exigirObjeto(v, ctx);
+  if (v.tipo === "correccion") {
+    exigirClaves(v, ["tipo", "campos"], ctx);
+    validarCampos(v.campos, hoy, `${ctx}.campos`);
+  } else {
+    exigir(v.tipo === "paso-a-finalizado", "valor-fuera-de-catalogo", `${ctx}: tipo de solicitud desconocido.`);
+    exigirClaves(v, ["tipo"], ctx);
+  }
+}
+
 function validarFormaOrganizacion(o: unknown, hoy: string, ctx: string): asserts o is Obj {
   exigirObjeto(o, ctx);
   exigirClaves(o, CLAVES_ORG, ctx);
@@ -176,12 +220,7 @@ function validarFormaPropuesta(p: unknown, ctx: string): asserts p is Obj {
       "secuencia-incoherente",
       `${c}: revisión no encadenada a la anterior.`,
     );
-    if (r.importe !== null) {
-      exigirObjeto(r.importe, `${c}.importe`);
-      exigirClaves(r.importe, ["moneda", "centesimos"], `${c}.importe`);
-      exigir(r.importe.moneda === "UYU", "valor-fuera-de-catalogo", `${c}: moneda distinta de UYU.`);
-      exigir(esEntero(r.importe.centesimos, 0), "estructura-incompleta", `${c}: importe no entero o negativo.`);
-    }
+    validarImporte(r.importe, c);
     exigirActor(r.creadaPor, "operacion", `${c}.creadaPor`);
     exigir(esInstante(r.creadaEn), "fecha-invalida", `${c}: creadaEn inválido.`);
 
@@ -216,31 +255,8 @@ function validarFormaSolicitud(s: unknown, hoy: string, ctx: string): asserts s 
   exigir(idCon(s.id, "sol"), "estructura-incompleta", `${ctx}: id inválido.`);
   exigir(esEntero(s.version, 1), "secuencia-incoherente", `${ctx}: versión inválida.`);
 
-  exigirObjeto(s.partida, `${ctx}.partida`);
-  exigirClaves(s.partida, ["entidad", "versionPartida"], `${ctx}.partida`);
-  exigirObjeto(s.partida.entidad, `${ctx}.partida.entidad`);
-  exigirClaves(s.partida.entidad, ["tipo", "id"], `${ctx}.partida.entidad`);
-  exigir(
-    s.partida.entidad.tipo === "organizacion" && idCon(s.partida.entidad.id, "org"),
-    "referencia-inexistente",
-    `${ctx}: la partida debe ser una organización.`,
-  );
-  exigir(esEntero(s.partida.versionPartida, 1), "secuencia-incoherente", `${ctx}: versión de partida inválida.`);
-
-  exigirObjeto(s.cambios, `${ctx}.cambios`);
-  if (s.cambios.tipo === "correccion") {
-    exigirClaves(s.cambios, ["tipo", "campos"], `${ctx}.cambios`);
-    exigirObjeto(s.cambios.campos, `${ctx}.cambios.campos`);
-    const campos = Object.keys(s.cambios.campos);
-    exigir(campos.length > 0, "estructura-incompleta", `${ctx}: corrección sin campos.`);
-    for (const campo of campos) {
-      exigir(CAMPOS_EDITABLES.includes(campo), "estructura-incompleta", `${ctx}: campo no autorizado ${campo}.`);
-      validarCampo(campo, s.cambios.campos[campo], hoy, `${ctx}.cambios`);
-    }
-  } else {
-    exigir(s.cambios.tipo === "paso-a-finalizado", "valor-fuera-de-catalogo", `${ctx}: tipo de solicitud desconocido.`);
-    exigirClaves(s.cambios, ["tipo"], `${ctx}.cambios`);
-  }
+  validarPartida(s.partida, `${ctx}.partida`);
+  validarCambios(s.cambios, hoy, `${ctx}.cambios`);
 
   exigir(esTexto(s.motivo), "estructura-incompleta", `${ctx}: motivo vacío.`);
   exigirActor(s.creadaPor, "operacion", `${ctx}.creadaPor`);
@@ -275,17 +291,131 @@ function validarRef(v: unknown, ctx: string): { tipo: TipoRegistro; id: string }
   return { tipo, id: v.id as string };
 }
 
-function validarComando(c: unknown, ctx: string): Obj {
+/**
+ * Forma básica de un comando: común a aplicados y antecedentes rechazados.
+ * No comprueba permisos, datos ni existencia del registro: eso solo se exige a los aplicados.
+ */
+function validarFormaComando(c: unknown, ctx: string): Obj {
   exigirObjeto(c, ctx);
   exigirClaves(c, ["id", "tipo", "entidad", "actor", "instante", "revisionEsperada", "datos"], ctx);
   exigir(idCon(c.id, "cmd"), "estructura-incompleta", `${ctx}: id inválido.`);
   exigir(COMANDOS.has(c.tipo as string), "valor-fuera-de-catalogo", `${ctx}: tipo de comando desconocido.`);
   validarRef(c.entidad, `${ctx}.entidad`);
   exigirActor(c.actor, null, `${ctx}.actor`);
-  exigir(PERFIL_DE_ACTOR.get(c.actor) !== "auditor", "decision-incoherente", `${ctx}: el Auditor no emite comandos.`);
   exigir(esInstante(c.instante), "fecha-invalida", `${ctx}: instante inválido.`);
   exigir(esEntero(c.revisionEsperada, 0), "secuencia-incoherente", `${ctx}: revisión esperada inválida.`);
   return c;
+}
+
+/** Comando aplicado: forma, permiso del perfil, tipo de registro objetivo y datos admitidos. */
+function validarComandoAplicado(c: unknown, hoy: string, ctx: string): Obj {
+  const cmd = validarFormaComando(c, ctx);
+  const tipo = cmd.tipo as TipoComando;
+  const perfil = PERFIL_DE_ACTOR.get(cmd.actor as string);
+  exigir(
+    perfil === PERFIL_POR_COMANDO[tipo],
+    "permiso-incoherente",
+    `${ctx}: el perfil ${perfil} no puede aplicar ${tipo}.`,
+  );
+  const objetivo = (cmd.entidad as Obj).tipo;
+  exigir(objetivo === OBJETIVO_POR_COMANDO[tipo], "historial-incoherente", `${ctx}: ${tipo} no actúa sobre ${String(objetivo)}.`);
+  exigir(
+    COMANDOS_DE_CREACION.has(tipo) ? cmd.revisionEsperada === 0 : (cmd.revisionEsperada as number) >= 1,
+    "historial-incoherente",
+    `${ctx}: revisión esperada incompatible con ${tipo}.`,
+  );
+  validarDatosComando(tipo, cmd.datos, hoy, `${ctx}.datos`);
+  return cmd;
+}
+
+const OBJETIVO_POR_COMANDO: Readonly<Record<TipoComando, TipoRegistro>> = {
+  "crear-organizacion": "organizacion",
+  "editar-organizacion": "organizacion",
+  "cambiar-etapa": "organizacion",
+  "registrar-contacto": "organizacion",
+  "archivar-organizacion": "organizacion",
+  "crear-propuesta": "propuesta",
+  "crear-revision-propuesta": "propuesta",
+  "registrar-decision-comercial": "propuesta",
+  "crear-solicitud": "solicitud",
+  "decidir-solicitud": "solicitud",
+};
+
+/** Datos admitidos por tipo de comando (`DatosPorComando`): claves exactas, sin nulos donde se requieren. */
+function validarDatosComando(tipo: TipoComando, v: unknown, hoy: string, ctx: string): void {
+  const fallo = (detalle: string) => exigir(false, "datos-comando-invalidos", `${ctx}: ${detalle}`);
+  if (!esObj(v)) return fallo("datos nulos o con forma incorrecta.");
+  const claves = (esperadas: string[]) => {
+    const ok = esperadas.every((k) => k in v) && Object.keys(v).every((k) => esperadas.includes(k));
+    if (!ok) fallo(`se esperan exactamente: ${esperadas.join(", ") || "ninguno"}.`);
+  };
+  // Los errores de forma interna se reclasifican como datos de comando inválidos.
+  const interno = (fn: () => void) => {
+    try {
+      fn();
+    } catch (e) {
+      if (e instanceof CopiaInvalida) fallo(e.message);
+      throw e;
+    }
+  };
+  switch (tipo) {
+    case "crear-organizacion":
+      claves(CAMPOS_EDITABLES);
+      interno(() => {
+        for (const campo of CAMPOS_EDITABLES) validarCampo(campo, v[campo], hoy, ctx);
+      });
+      break;
+    case "editar-organizacion":
+      claves(["campos"]);
+      interno(() => validarCampos(v.campos, hoy, `${ctx}.campos`));
+      break;
+    case "cambiar-etapa":
+      claves(["etapa"]);
+      if (!ETAPA_IDS.has(v.etapa as string)) fallo("etapa fuera de catálogo.");
+      if (v.etapa === "finalizado") fallo("Finalizado requiere solicitud autorizada.");
+      break;
+    case "registrar-contacto":
+      claves(["fecha"]);
+      if (!esFechaCalendario(v.fecha) || v.fecha > hoy) fallo("fecha imposible o futura.");
+      break;
+    case "archivar-organizacion":
+      claves([]);
+      break;
+    case "crear-propuesta":
+    case "crear-revision-propuesta":
+      claves(["importe"]);
+      interno(() => validarImporte(v.importe, ctx));
+      break;
+    case "registrar-decision-comercial":
+      claves(["revisionId", "estado", "motivo"]);
+      if (!idCon(v.revisionId, "rpc")) fallo("revisionId inválido.");
+      if (v.estado !== "aceptada" && v.estado !== "rechazada") fallo("estado comercial inválido.");
+      if (v.motivo !== null && !esTexto(v.motivo)) fallo("motivo inválido.");
+      break;
+    case "crear-solicitud":
+      claves(["partida", "cambios", "motivo"]);
+      interno(() => {
+        validarPartida(v.partida, `${ctx}.partida`);
+        validarCambios(v.cambios, hoy, `${ctx}.cambios`);
+      });
+      if (!esTexto(v.motivo)) fallo("motivo vacío.");
+      break;
+    case "decidir-solicitud":
+      claves(["decision"]);
+      if (v.decision !== "aprobada" && v.decision !== "rechazada") fallo("decisión inválida.");
+      break;
+  }
+}
+
+/** Igualdad estructural independiente del orden de las claves. */
+function iguales(a: unknown, b: unknown): boolean {
+  const canon = (x: unknown): unknown =>
+    Array.isArray(x)
+      ? x.map(canon)
+      : esObj(x)
+        ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canon(x[k])]))
+        : x;
+  return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
 }
 
 // ── Copias completas ──────────────────────────────────────────────────────────
@@ -357,7 +487,7 @@ function validarHistorial(d: Obj, cx: Contexto): void {
     const ctx = `comandosAplicados[${i}]`;
     exigirObjeto(a, ctx);
     exigirClaves(a, ["comando", "eventoIds", "revision"], ctx);
-    const c = validarComando(a.comando, `${ctx}.comando`);
+    const c = validarComandoAplicado(a.comando, cx.hoy, `${ctx}.comando`);
     registrarId(cx, c.id as string, "comando");
     const ref = c.entidad as Obj;
     exigir(cx.ids.get(ref.id as string) === ref.tipo, "referencia-inexistente", `${ctx}: registro objetivo inexistente.`);
@@ -373,12 +503,13 @@ function validarHistorial(d: Obj, cx: Contexto): void {
     porComando.set(c.id as string, { comando: c, eventoIds: ids, revision: a.revision as number });
   });
 
-  // Antecedentes rechazados: sin eventos y fuera de la revisión global
+  // Antecedentes rechazados: sin eventos y fuera de la revisión global.
+  // Pueden documentar una operación inválida: solo se exige la forma básica del comando.
   (d.antecedentesRechazados as unknown[]).forEach((r, i) => {
     const ctx = `antecedentesRechazados[${i}]`;
     exigirObjeto(r, ctx);
     exigirClaves(r, ["comando", "codigo", "detalle", "sintetico"], ctx);
-    const c = validarComando(r.comando, `${ctx}.comando`);
+    const c = validarFormaComando(r.comando, `${ctx}.comando`);
     registrarId(cx, c.id as string, "comando");
     exigir(CODIGOS.has(r.codigo as string), "valor-fuera-de-catalogo", `${ctx}: código de rechazo desconocido.`);
     exigir(esTexto(r.detalle), "estructura-incompleta", `${ctx}: detalle vacío.`);
@@ -387,6 +518,8 @@ function validarHistorial(d: Obj, cx: Contexto): void {
 
   // Eventos
   const ultimaVersion = new Map<string, number>();
+  const ultimoEstado = new Map<string, unknown>();
+  const eventosPorId = new Map<string, Obj>();
   const vistos = new Set<string>();
   eventos.forEach((e, i) => {
     const ctx = `eventos[${i}]`;
@@ -434,6 +567,8 @@ function validarHistorial(d: Obj, cx: Contexto): void {
       exigir(e.versionAnterior === previa, "secuencia-incoherente", `${ctx}: salto de versión en ${ref.id}.`);
     }
     ultimaVersion.set(ref.id, e.versionNueva as number);
+    ultimoEstado.set(ref.id, e.estadoNuevo);
+    eventosPorId.set(e.id, e);
   });
 
   for (const [evento, comando] of eventoDeComando) {
@@ -441,6 +576,135 @@ function validarHistorial(d: Obj, cx: Contexto): void {
   }
   for (const [id, version] of ultimaVersion) {
     exigir(cx.registros.get(id)?.version === version, "secuencia-incoherente", `${id}: versión distinta de la de su último evento.`);
+    exigir(
+      iguales(cx.registros.get(id), ultimoEstado.get(id)),
+      "historial-incoherente",
+      `${id}: el registro actual difiere del último estado de sus eventos.`,
+    );
+  }
+
+  for (const [id, origen] of porComando) {
+    const evs = [...origen.eventoIds].map((e) => eventosPorId.get(e) as Obj);
+    validarCorrespondencia(origen.comando, evs, `Comando ${id}`);
+  }
+}
+
+/**
+ * Correspondencia entre un comando aplicado, su registro objetivo y sus eventos.
+ * Cada comando produce exactamente un evento sobre su objetivo. La única operación legítima
+ * que afecta a otro registro es `decidir-solicitud` aprobada: añade un evento de ajuste
+ * (o de paso a Finalizado) sobre la organización de partida, vinculado a la solicitud.
+ */
+function validarCorrespondencia(c: Obj, evs: Obj[], ctx: string): void {
+  const h = (cond: unknown, detalle: string) => exigir(cond, "historial-incoherente", `${ctx}: ${detalle}`);
+  const tipo = c.tipo as TipoComando;
+  const objetivo = c.entidad as Obj;
+  const datos = c.datos as Obj;
+
+  const propios = evs.filter((e) => (e.entidad as Obj).id === objetivo.id);
+  h(propios.length === 1, "debe tener exactamente un evento sobre su registro objetivo.");
+  const ev = propios[0];
+  h(ev.versionAnterior === c.revisionEsperada, "la revisión esperada no coincide con la versión anterior del registro objetivo.");
+  h(ev.solicitudId === null, "el evento sobre el registro objetivo no puede vincularse a una solicitud.");
+  const otros = evs.filter((e) => e !== ev);
+  if (tipo !== "decidir-solicitud") h(otros.length === 0, "afecta a registros ajenos a su objetivo.");
+
+  const ant = ev.estadoAnterior as Obj | null;
+  const nuevo = ev.estadoNuevo as Obj;
+  const sinCambioDeEtapa = () => nuevo.etapa === ant?.etapa;
+
+  switch (tipo) {
+    case "crear-organizacion":
+      h(
+        nuevo.etapa === "consulta" && nuevo.archivadaEn === null && CAMPOS_EDITABLES.every((k) => iguales(nuevo[k], datos[k])),
+        "la organización creada no coincide con los datos o no empieza en Consulta.",
+      );
+      break;
+    case "editar-organizacion": {
+      const campos = datos.campos as Obj;
+      h(Object.keys(campos).every((k) => iguales(nuevo[k], campos[k])) && sinCambioDeEtapa(), "la edición no coincide con sus datos.");
+      break;
+    }
+    case "cambiar-etapa":
+      h(nuevo.etapa === datos.etapa, "la etapa resultante no coincide con la solicitada.");
+      break;
+    case "registrar-contacto":
+      h(nuevo.fechaUltimoContacto === datos.fecha && sinCambioDeEtapa(), "el contacto registrado no coincide o cambia la etapa.");
+      break;
+    case "archivar-organizacion":
+      h(ant?.archivadaEn === null && nuevo.archivadaEn !== null && sinCambioDeEtapa(), "el archivado no corresponde.");
+      break;
+    case "crear-propuesta": {
+      const revs = nuevo.revisiones as Obj[];
+      h(
+        revs.length === 1 && iguales(revs[0].importe, datos.importe) && nuevo.creadaPor === c.actor &&
+          revs[0].creadaPor === c.actor && (revs[0].decision as Obj).estado === "pendiente",
+        "la propuesta creada no coincide con los datos.",
+      );
+      break;
+    }
+    case "crear-revision-propuesta": {
+      const a = (ant?.revisiones ?? []) as Obj[];
+      const n = nuevo.revisiones as Obj[];
+      const ultima = n[n.length - 1];
+      h(
+        n.length === a.length + 1 && iguales(n.slice(0, -1), a) && iguales(ultima.importe, datos.importe) &&
+          ultima.creadaPor === c.actor && (ultima.decision as Obj).estado === "pendiente",
+        "la nueva revisión no coincide o altera revisiones anteriores.",
+      );
+      break;
+    }
+    case "registrar-decision-comercial": {
+      const a = (ant?.revisiones ?? []) as Obj[];
+      const n = nuevo.revisiones as Obj[];
+      const i = n.findIndex((r) => r.id === datos.revisionId);
+      const dn = n[i]?.decision as Obj | undefined;
+      h(
+        i >= 0 && a.length === n.length && (a[i].decision as Obj).estado === "pendiente" && dn?.estado === datos.estado &&
+          dn?.registradaPor === c.actor && dn?.motivo === datos.motivo &&
+          n.every((r, j) => j === i || iguales(r, a[j])),
+        "la decisión comercial registrada no coincide con el comando.",
+      );
+      break;
+    }
+    case "crear-solicitud":
+      h(
+        iguales(nuevo.partida, datos.partida) && iguales(nuevo.cambios, datos.cambios) && nuevo.motivo === datos.motivo &&
+          nuevo.creadaPor === c.actor && (nuevo.decision as Obj).estado === "pendiente",
+        "la solicitud creada no coincide con los datos.",
+      );
+      break;
+    case "decidir-solicitud": {
+      const da = ant?.decision as Obj | undefined;
+      const dn = nuevo.decision as Obj;
+      exigir(nuevo.creadaPor !== c.actor, "permiso-incoherente", `${ctx}: el creador decide su propia solicitud.`);
+      h(da?.estado === "pendiente" && dn.estado === datos.decision && dn.decisor === c.actor, "la decisión no coincide con el comando.");
+      if (datos.decision === "rechazada") {
+        h(otros.length === 0, "una solicitud rechazada no genera ajustes.");
+        break;
+      }
+      h(otros.length === 1, "una solicitud aprobada genera exactamente un evento sobre su organización.");
+      const ajuste = otros[0];
+      const partida = nuevo.partida as Obj;
+      const org = ajuste.estadoNuevo as Obj;
+      h(
+        (ajuste.entidad as Obj).tipo === "organizacion" && (ajuste.entidad as Obj).id === (partida.entidad as Obj).id,
+        "el ajuste no recae sobre la organización de partida.",
+      );
+      h(ajuste.solicitudId === objetivo.id && esTexto(ajuste.motivo), "el ajuste no está vinculado a la solicitud o no tiene motivo.");
+      h(ajuste.versionAnterior === partida.versionPartida, "el ajuste no parte de la versión de partida.");
+      const cambios = nuevo.cambios as Obj;
+      if (cambios.tipo === "paso-a-finalizado") {
+        h(org.etapa === "finalizado", "el paso a Finalizado autorizado no deja la organización en Finalizado.");
+      } else {
+        const campos = cambios.campos as Obj;
+        h(
+          Object.keys(campos).every((k) => iguales(org[k], campos[k])) && org.etapa === (ajuste.estadoAnterior as Obj).etapa,
+          "el ajuste no aplica exactamente los campos autorizados.",
+        );
+      }
+      break;
+    }
   }
 }
 

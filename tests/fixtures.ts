@@ -162,3 +162,81 @@ export function copiaV2(): Copia {
     ],
   };
 }
+
+/**
+ * Copia válida con una operación legítima sobre dos registros:
+ * `decidir-solicitud` aprobada (revisión 2) → evento sobre la solicitud + ajuste sobre la organización.
+ */
+export function copiaConAjusteAprobado(): Copia {
+  const c = copiaV2();
+  const orgA = c.organizaciones[0];
+  const solicitudPendiente = {
+    id: "sol_c",
+    version: 1,
+    partida: { entidad: { tipo: "organizacion", id: "org_a" }, versionPartida: 2 },
+    cambios: { tipo: "correccion", campos: { contactoRol: "Secretaría General" } },
+    motivo: "Rol de contacto mal cargado",
+    creadaPor: "act_operacion",
+    creadaEn: T("2026-11-21"),
+    decision: { estado: "pendiente", decisor: null, decididaEn: null },
+  };
+  const solicitudAprobada = {
+    ...solicitudPendiente,
+    version: 2,
+    decision: { estado: "aprobada", decisor: "act_revisor", decididaEn: T("2026-11-22") },
+  };
+  const orgAjustada = { ...orgA, version: 3, contactoRol: "Secretaría General" };
+
+  // Copias independientes: el registro actual y los estados de los eventos no comparten objetos.
+  const copia = <X>(x: X): X => structuredClone(x);
+  c.revision = 2;
+  c.organizaciones[0] = copia(orgAjustada);
+  c.solicitudes.push(copia(solicitudAprobada));
+  c.comandosAplicados.push({
+    comando: {
+      id: "cmd_3",
+      tipo: "decidir-solicitud",
+      entidad: { tipo: "solicitud", id: "sol_c" },
+      actor: "act_revisor",
+      instante: T("2026-11-22"),
+      revisionEsperada: 1,
+      datos: { decision: "aprobada" },
+    },
+    eventoIds: ["evt_3", "evt_4"],
+    revision: 2,
+  });
+  const base = {
+    comandoId: "cmd_3",
+    actor: "act_revisor",
+    perfil: "revisor",
+    instante: T("2026-11-22"),
+    revisionGlobal: 2,
+  };
+  c.eventos.push(
+    {
+      id: "evt_3",
+      ...base,
+      entidad: { tipo: "solicitud", id: "sol_c" },
+      versionAnterior: 1,
+      versionNueva: 2,
+      estadoAnterior: copia(solicitudPendiente),
+      estadoNuevo: copia(solicitudAprobada),
+      efecto: "Solicitud aprobada",
+      solicitudId: null,
+      motivo: null,
+    },
+    {
+      id: "evt_4",
+      ...base,
+      entidad: { tipo: "organizacion", id: "org_a" },
+      versionAnterior: 2,
+      versionNueva: 3,
+      estadoAnterior: copia(orgA),
+      estadoNuevo: copia(orgAjustada),
+      efecto: "Ajuste de contacto",
+      solicitudId: "sol_c",
+      motivo: "Rol de contacto mal cargado",
+    },
+  );
+  return c;
+}

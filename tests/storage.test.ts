@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CLAVE_PERSISTENCIA, estadoVacio, guardarEstado, leerEstado } from "@/lib/storage";
 import { esFechaCalendario, hoyEnReferencia, normalizarNombre } from "@/lib/validacion";
-import { copiaV1, copiaV2, HOY, type Copia } from "./fixtures";
+import { copiaConAjusteAprobado, copiaV1, copiaV2, HOY, type Copia } from "./fixtures";
 
 // localStorage simulado: cuenta escrituras para demostrar que no se escribe nada.
 const almacen = new Map<string, string>();
@@ -237,10 +237,12 @@ describe("Integridad adicional: catálogos, decisiones y versiones", () => {
     esperarInvalida(c, "estructura-incompleta");
   });
 
-  it("B9. comando emitido por el Auditor", () => {
+  it("B9. comando aplicado emitido por el Auditor", () => {
     const c = copiaV2();
-    c.antecedentesRechazados[0].comando.actor = "act_auditor";
-    esperarInvalida(c, "decision-incoherente");
+    c.comandosAplicados[0].comando.actor = "act_auditor";
+    c.eventos[0].actor = "act_auditor";
+    c.eventos[0].perfil = "auditor";
+    esperarInvalida(c, "permiso-incoherente");
   });
 
   it("B10. evento cuyo comando de origen es un antecedente rechazado", () => {
@@ -277,6 +279,180 @@ describe("Integridad adicional: catálogos, decisiones y versiones", () => {
     const c = copiaV1();
     c.organizaciones[0].areaTrabajo = "marketing";
     esperarInvalida(c, "valor-fuera-de-catalogo");
+  });
+});
+
+function esperarValida(copia: Copia) {
+  guardarCrudo(JSON.stringify(copia));
+  const lectura = leerEstado(HOY);
+  expect(lectura.estado === "invalida" ? lectura : "valida").toBe("valida");
+}
+
+describe("Fase 2.6 · Integridad histórica", () => {
+  // H1. Último estado de los eventos frente al registro actual
+  it("H1a. registro actual distinto de su último evento con la misma versión", () => {
+    const c = copiaV2();
+    c.organizaciones[0].localidad = "Localidad Cambiada";
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  it("H1b. diferencia anidada en una propuesta con la misma versión", () => {
+    const c = copiaConAjusteAprobado();
+    c.solicitudes[2].decision.decididaEn = "2026-11-23T12:00:00.000Z";
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  // H2. Revisión esperada frente a versión anterior del objetivo
+  it("H2a. revisión esperada distinta de la versión anterior del registro objetivo", () => {
+    const c = copiaV2();
+    c.comandosAplicados[0].comando.revisionEsperada = 2;
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  it("H2b. comando de creación con revisión esperada distinta de 0", () => {
+    const c = copiaV2();
+    c.comandosAplicados[0].comando.tipo = "crear-organizacion";
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  // H3. Correspondencia comando–entidad–eventos
+  it("H3a. operación legítima sobre dos registros (solicitud aprobada + ajuste) es válida", () => {
+    esperarValida(copiaConAjusteAprobado());
+  });
+
+  it("H3b. comando sin evento sobre su registro objetivo", () => {
+    const c = copiaV2();
+    c.comandosAplicados[0].comando.entidad = { tipo: "organizacion", id: "org_b" };
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  it("H3c. comando de un solo registro con eventos sobre otro registro", () => {
+    const c = copiaV2();
+    const orgB = structuredClone(c.organizaciones[1]);
+    const orgB2 = { ...orgB, version: 2, fechaUltimoContacto: "2026-11-20" };
+    c.organizaciones[1] = structuredClone(orgB2);
+    c.comandosAplicados[0].eventoIds.push("evt_b");
+    c.eventos.push({
+      ...structuredClone(c.eventos[0]),
+      id: "evt_b",
+      entidad: { tipo: "organizacion", id: "org_b" },
+      estadoAnterior: orgB,
+      estadoNuevo: structuredClone(orgB2),
+    });
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  it("H3f. ajuste vinculado a una solicitud rechazada", () => {
+    const c = copiaConAjusteAprobado();
+    c.comandosAplicados[1].comando.datos = { decision: "rechazada" };
+    c.solicitudes[2].decision.estado = "rechazada";
+    c.eventos[1].estadoNuevo.decision.estado = "rechazada";
+    esperarInvalida(c, "decision-incoherente");
+  });
+
+  it("H3d. ajuste sobre una organización distinta de la de partida", () => {
+    const c = copiaConAjusteAprobado();
+    c.solicitudes[2].partida.entidad.id = "org_b";
+    c.solicitudes[2].partida.versionPartida = 1;
+    c.eventos[1].estadoAnterior.partida = structuredClone(c.solicitudes[2].partida);
+    c.eventos[1].estadoNuevo.partida = structuredClone(c.solicitudes[2].partida);
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  it("H3e. ajuste que no aplica exactamente los campos autorizados", () => {
+    const c = copiaConAjusteAprobado();
+    c.organizaciones[0].contactoRol = "Otro Rol";
+    c.eventos[2].estadoNuevo.contactoRol = "Otro Rol";
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  // H4. Permisos de los comandos históricos
+  it("H4a. registrar contacto aplicado por el Revisor", () => {
+    const c = copiaV2();
+    c.comandosAplicados[0].comando.actor = "act_revisor";
+    c.eventos[0].actor = "act_revisor";
+    c.eventos[0].perfil = "revisor";
+    esperarInvalida(c, "permiso-incoherente");
+  });
+
+  it("H4b. decidir una solicitud aplicado por Operación", () => {
+    const c = copiaConAjusteAprobado();
+    c.comandosAplicados[1].comando.actor = "act_operacion";
+    for (const e of [c.eventos[1], c.eventos[2]]) {
+      e.actor = "act_operacion";
+      e.perfil = "operacion";
+    }
+    esperarInvalida(c, "permiso-incoherente");
+  });
+
+  it("H4c. cambio de etapa directo a Finalizado aplicado", () => {
+    const c = copiaV2();
+    const cmd = c.comandosAplicados[0].comando;
+    cmd.tipo = "cambiar-etapa";
+    cmd.datos = { etapa: "finalizado" };
+    esperarInvalida(c, "datos-comando-invalidos");
+  });
+
+  // H5. Enteros seguros
+  it("H5a. importe fuera del rango de enteros seguros", () => {
+    const c = copiaV2();
+    c.propuestas[0].revisiones[0].importe.centesimos = Number.MAX_SAFE_INTEGER + 1;
+    esperarInvalida(c, "estructura-incompleta");
+  });
+
+  it("H5b. versión fuera del rango de enteros seguros", () => {
+    const c = copiaV2();
+    c.organizaciones[1].version = 2 ** 53;
+    esperarInvalida(c, "secuencia-incoherente");
+  });
+
+  it("H5c. revisión global fuera del rango de enteros seguros", () => {
+    const c = copiaV2();
+    c.revision = 2 ** 60;
+    esperarInvalida(c, "secuencia-incoherente");
+  });
+
+  // H6. Datos admitidos por tipo de comando
+  it("H6a. datos nulos en un comando que requiere información", () => {
+    const c = copiaV2();
+    c.comandosAplicados[0].comando.datos = null;
+    esperarInvalida(c, "datos-comando-invalidos");
+  });
+
+  it("H6b. datos incompletos", () => {
+    const c = copiaV2();
+    c.comandosAplicados[0].comando.datos = {};
+    esperarInvalida(c, "datos-comando-invalidos");
+  });
+
+  it("H6c. datos con campos no admitidos", () => {
+    const c = copiaV2();
+    c.comandosAplicados[0].comando.datos = { fecha: "2026-11-20", etapa: "finalizado" };
+    esperarInvalida(c, "datos-comando-invalidos");
+  });
+
+  it("H6d. decisión de solicitud con valor no admitido", () => {
+    const c = copiaConAjusteAprobado();
+    c.comandosAplicados[1].comando.datos = { decision: "aceptada" };
+    esperarInvalida(c, "datos-comando-invalidos");
+  });
+
+  // Antecedentes rechazados frente a comandos aplicados
+  it("R1. antecedente rechazado que documenta una operación inválida no invalida la copia", () => {
+    const c = copiaV2();
+    c.antecedentesRechazados[0].comando = {
+      ...c.antecedentesRechazados[0].comando,
+      actor: "act_auditor",
+      entidad: { tipo: "organizacion", id: "org_inexistente" },
+      datos: null,
+    };
+    esperarValida(c);
+  });
+
+  it("R2. antecedente rechazado con evento de dominio sigue siendo inválido", () => {
+    const c = copiaV2();
+    c.eventos[0].comandoId = c.antecedentesRechazados[0].comando.id;
+    esperarInvalida(c, "referencia-inexistente");
   });
 });
 

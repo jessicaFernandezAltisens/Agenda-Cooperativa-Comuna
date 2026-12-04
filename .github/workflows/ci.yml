@@ -1,0 +1,42 @@
+# Validación continua: instalación limpia, compilación y pruebas.
+# Sin secretos ni servicios externos de negocio.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar-y-probar:
+    name: npm ci · build · test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Obtener el código
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Preparar Node.js 22 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalación limpia
+        run: npm ci
+
+      - name: Compilación
+        run: npm run build
+
+      - name: Pruebas
+        run: npm test

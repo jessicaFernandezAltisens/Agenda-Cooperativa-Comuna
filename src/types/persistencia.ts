@@ -41,7 +41,10 @@ export type MotivoCopiaInvalida =
   | "nombre-duplicado" // sin distinguir mayúsculas ni tildes
   | "referencia-inexistente" // o de tipo incompatible
   | "secuencia-incoherente" // revisiones, versiones o cadenas rotas
-  | "decision-incoherente"; // decisor = creador, perfil no autorizado, campos de decisión mal formados
+  | "decision-incoherente" // decisor = creador o campos de decisión mal formados
+  | "permiso-incoherente" // comando aplicado por un perfil no autorizado
+  | "datos-comando-invalidos" // datos ausentes, nulos, incompletos o no admitidos para el tipo
+  | "historial-incoherente"; // eventos que no cuadran con su comando o con el registro actual
 
 /** Resultado de leer la clave única. Solo "inexistente" y "valida" permiten escribir. */
 export type LecturaPersistencia =

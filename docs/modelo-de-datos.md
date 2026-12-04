@@ -1,6 +1,6 @@
 # Modelo de datos — Agenda Comuna
 
-Estado: **Fase 2.5, validación de integridad y pruebas, pendiente de validación**. Solo tipos, persistencia y su validación; no hay motor de reglas, semilla ni pantallas nuevas.
+Estado: **Fase 2.6, integridad histórica y validación continua, pendiente de validación**. Solo tipos, persistencia y su validación; no hay motor de reglas, semilla ni pantallas nuevas.
 
 - **[B] Briefing**: requisito literal del briefing o del encargo.
 - **[T] Decisión técnica**: indicada en las instrucciones de diseño.
@@ -94,11 +94,32 @@ Una sola infracción invalida la copia **entera**: no se escribe nada ni se sust
 | Referencias | Existencia **y tipo**: propuesta → organización, partida → organización, comando → registro objetivo, evento → comando aplicado, registro y solicitud |
 | Propuestas | Al menos una revisión; números 1…N encadenados; solo la última puede no estar rechazada; decisión completa y coherente con su estado; registra un Revisor distinto del creador; importe en centésimos enteros ≥ 0 |
 | Solicitudes | Cambios solo en campos autorizados; versión de partida ≤ versión actual; decide un Revisor distinto del creador |
-| Comandos aplicados | Comando completo; el actor no es Auditor; al menos un evento; revisiones consecutivas que terminan en la revisión global |
-| Antecedentes rechazados | Comando completo, código del catálogo, `sintetico: true` y sin eventos |
+| Comandos aplicados | Comando completo; **perfil autorizado** para su tipo (`config/permisos.ts`); registro objetivo del tipo correcto; **datos admitidos** por su tipo (sección 4.2); al menos un evento; revisiones consecutivas que terminan en la revisión global |
+| Antecedentes rechazados | Solo forma básica: id único, tipo y actor de catálogo, referencia bien formada, código de rechazo, `sintetico: true` y sin eventos. **Pueden documentar una operación inválida** (perfil no autorizado, datos nulos, registro inexistente) sin invalidar la copia |
 | Eventos | Campos completos; incluidos en los `eventoIds` de su comando; mismo actor y su perfil; `versionNueva = versionAnterior + 1`; estados anterior y nuevo con su id y versión; misma revisión global que su comando; si tienen solicitud, debe estar aprobada y llevar motivo; versiones encadenadas por registro hasta la versión actual |
 
+| Historial | El último `estadoNuevo` de cada registro es **idéntico** al registro actual (comparación estructural, no solo de versión). `revisionEsperada` del comando = `versionAnterior` del evento sobre su objetivo (0 en las creaciones) |
+| Correspondencia | Cada comando aplicado tiene **exactamente un evento sobre su registro objetivo**, y el estado resultante coincide con sus datos. Ningún comando afecta a otros registros, salvo `decidir-solicitud` aprobada: un evento sobre la solicitud y un ajuste (o paso a Finalizado) sobre la organización de partida, vinculado por `solicitudId`, con motivo y partiendo de `versionPartida`. Una solicitud rechazada no genera ajustes |
+| Enteros | Importes, versiones, números de revisión y revisión global son **enteros seguros** (`Number.isSafeInteger`) |
+
 [T] «Hoy» se calcula en la zona horaria de referencia y las pruebas lo fijan explícitamente.
+
+### 4.2 Datos admitidos por tipo de comando aplicado (`DatosPorComando`) [T]
+
+Claves exactas; no se admiten datos nulos ni incompletos cuando el comando requiere información.
+
+| Comando | Perfil | Objetivo | `datos` |
+|---|---|---|---|
+| `crear-organizacion` | Operación | organización (revisión esperada 0) | nombre, tipo, localidad, contactoRol, areaTrabajo y fechaUltimoContacto; la etapa resultante es Consulta |
+| `editar-organizacion` | Operación | organización | `{ campos }`: al menos un campo editable; no cambia la etapa |
+| `cambiar-etapa` | Operación | organización | `{ etapa }`: del catálogo y **nunca** `finalizado` |
+| `registrar-contacto` | Operación | organización | `{ fecha }`: real, no futura; no cambia la etapa |
+| `archivar-organizacion` | Operación | organización | `{}`: la confirmación ocurre en la interfaz |
+| `crear-propuesta` | Operación | propuesta (revisión esperada 0) | `{ importe }`: `ImporteUYU` o `null` |
+| `crear-revision-propuesta` | Operación | propuesta | `{ importe }`; no altera las revisiones anteriores |
+| `registrar-decision-comercial` | Revisor | propuesta | `{ revisionId, estado: aceptada/rechazada, motivo }`; solo sobre una revisión pendiente |
+| `crear-solicitud` | Operación | solicitud (revisión esperada 0) | `{ partida, cambios, motivo }` |
+| `decidir-solicitud` | Revisor (≠ creador) | solicitud | `{ decision: aprobada/rechazada }` |
 
 **Reservado para su fase** [B]: la comparación completa entre el estado guardado y el reconstruido a partir de los eventos (conciliación), la migración v1 → v2 (`revision: 1`, `eventos`, `comandosAplicados` y `antecedentesRechazados` vacíos, mismos ids y cantidades, validación completa antes de reemplazar) y restauración.
 
@@ -171,11 +192,19 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
 | Clasificación y protección | 12 |
 | Hallazgos de la auditoría (A1–A11) | 11 |
 | Integridad adicional (B1–B15) | 15 |
+| Integridad histórica, Fase 2.6 (H1–H6, R1–R2) | 22 |
 | Utilidades (nombres, fechas, zona horaria) | 3 |
+| **Total** | **63** |
+
+B9 ahora comprueba un comando **aplicado** del Auditor (`permiso-incoherente`). El caso del antecedente rechazado del Auditor pasa a R1, que debe ser **válido**.
 
 ```bash
 npm ci && npm run build && npm test
 ```
+
+### Validación continua
+
+`.github/workflows/ci.yml` se ejecuta en cada push y pull request hacia `main`. Hace `npm ci`, `npm run build` y `npm test` con Node.js 22 LTS y con permiso `contents: read`. No usa secretos ni servicios externos de negocio.
 
 ## 11. Pendientes
 
