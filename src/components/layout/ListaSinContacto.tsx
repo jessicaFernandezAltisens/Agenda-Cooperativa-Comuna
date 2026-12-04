@@ -15,7 +15,7 @@ export function ListaSinContacto() {
           Sin contacto
         </h2>
         <p className="text-sm">A quién hay que volver a escribir.</p>
-        <p className="mt-2 text-sm text-carbon/70">Nadie por acá. Todo al día.</p>
+        <p className="mt-2 text-sm text-carbon/70">El cálculo de contactos pendientes todavía no está activo.</p>
       </div>
     </section>
   );

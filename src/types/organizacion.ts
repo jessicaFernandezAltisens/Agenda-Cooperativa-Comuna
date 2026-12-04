@@ -21,21 +21,36 @@ export const TIPOS_ORGANIZACION: Record<TipoOrganizacion, string> = {
   "otra-institucion": "Otra institución",
 };
 
-/** Datos editables de la organización. */
+/** Datos de la organización. Solo cambian mediante eventos: nunca se mutan en el sitio. */
 export interface DatosOrganizacion {
   /** Único sin distinguir mayúsculas ni tildes, incluidas las archivadas. */
-  nombre: string;
-  tipo: TipoOrganizacion;
-  localidad: string;
+  readonly nombre: string;
+  readonly tipo: TipoOrganizacion;
+  /** Opcional. null = sin localidad. */
+  readonly localidad: string | null;
   /** Un único contacto, identificado por su rol. Nunca un nombre de persona. */
-  contactoRol: string;
+  readonly contactoRol: string;
   /** Una única área, del catálogo cerrado. */
-  areaTrabajo: AreaTrabajoId;
-  /** Selección manual. Al crear: siempre "consulta". */
-  etapa: EtapaId;
+  readonly areaTrabajo: AreaTrabajoId;
+  /**
+   * Selección manual. Al crear: "consulta".
+   * "finalizado" solo se alcanza con una solicitud de paso a Finalizado autorizada.
+   */
+  readonly etapa: EtapaId;
   /** Al crear: hoy. Editable. Nunca posterior a «hoy» en la zona horaria de referencia. */
-  fechaUltimoContacto: Fecha;
+  readonly fechaUltimoContacto: Fecha;
 }
+
+/** Campos que la edición ordinaria y las correcciones pueden cambiar (nunca etapa, ids ni versiones). */
+export type CampoEditableOrganizacion =
+  | "nombre"
+  | "tipo"
+  | "localidad"
+  | "contactoRol"
+  | "areaTrabajo"
+  | "fechaUltimoContacto";
+
+export type CambiosOrganizacion = Partial<Pick<DatosOrganizacion, CampoEditableOrganizacion>>;
 
 /**
  * Organización cliente: entidad principal. Nada derivado se guarda aquí.

@@ -1,7 +1,8 @@
 /**
  * PROPUESTA COMERCIAL: oferta de Cooperativa Comuna a una organización.
  * Decisión COMERCIAL (aceptada / rechazada). Nunca cambia la etapa de la organización.
- * No confundir con SolicitudCorreccion (decisión de REVISIÓN interna).
+ * No confundir con Solicitud (decisión de REVISIÓN interna).
+ * Decisiones, motivos e importes confirmados son históricos: nunca se corrigen ni se sobrescriben.
  *
  * Es un agregado: la propuesta contiene sus revisiones y tiene UNA versión de registro.
  * Cualquier cambio (nueva revisión, decisión) sube `version` de la propuesta.
@@ -27,6 +28,8 @@ export interface DecisionComercial {
   /** Actor Revisor que registra la respuesta; siempre distinto del creador de la revisión. */
   readonly registradaPor: ActorId | null;
   readonly registradaEn: Instante | null;
+  /** Motivo de la decisión comercial, si se indicó. Se conserva siempre. */
+  readonly motivo: string | null;
 }
 
 /**

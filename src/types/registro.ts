@@ -2,7 +2,7 @@ import type { ActorId, PerfilId } from "@/config/perfiles";
 import type { Id, Instante } from "@/types/comun";
 import type { Organizacion, OrganizacionId } from "@/types/organizacion";
 import type { PropuestaComercial, PropuestaId } from "@/types/propuesta";
-import type { SolicitudCorreccion, SolicitudId } from "@/types/solicitud";
+import type { Solicitud, SolicitudId } from "@/types/solicitud";
 
 export type ComandoId = Id<"cmd">;
 export type EventoId = Id<"evt">;
@@ -17,16 +17,16 @@ export type RefEntidad =
 export type TipoComando =
   // Flujos originales (Operación)
   | "crear-organizacion" // etapa inicial: consulta
-  | "editar-organizacion" // datos editables salvo etapa
-  | "cambiar-etapa" // selección manual; a Finalizado solo la autoriza Revisor
+  | "editar-organizacion" // solo CampoEditableOrganizacion
+  | "cambiar-etapa" // selección manual; nunca hacia "finalizado"
   | "registrar-contacto" // actualiza fechaUltimoContacto, no toca la etapa
   | "archivar-organizacion" // Operación, con confirmación
   | "crear-propuesta" // crea la propuesta y su revisión 1
   | "crear-revision-propuesta"
   | "registrar-decision-comercial" // Revisor
-  // Corrección
-  | "crear-solicitud-correccion" // Operación
-  | "decidir-solicitud-correccion"; // Revisor distinto del creador
+  // Solicitudes (corrección o paso a Finalizado)
+  | "crear-solicitud" // Operación
+  | "decidir-solicitud"; // Revisor distinto del creador
 
 export interface Comando<D = unknown> {
   /**
@@ -55,8 +55,9 @@ export type CodigoRechazo =
   | "regla-incumplida";
 
 /**
- * Comando aplicado, tal como se persiste en v2.
- * Mismo id + mismos datos ⇒ se devuelve este resultado sin volver a ejecutarlo.
+ * Comando aplicado, tal como se persiste en v2. Inmutable.
+ * Mismo id + mismos datos ⇒ se devuelve este resultado sin volver a ejecutarlo,
+ * aunque después haya cambiado la versión del registro (la idempotencia se comprueba ANTES que la versión).
  */
 export interface ComandoAplicado {
   readonly comando: Comando;
@@ -77,8 +78,9 @@ export type ResultadoComando =
     };
 
 /**
- * Antecedente sintético de la semilla: comando rechazado, sin evento de dominio.
- * No es un comando aplicado. Dónde se guarda en v2: pendiente (P-1).
+ * Antecedente sintético de la semilla: comando rechazado.
+ * Se guarda en `PersistenciaV2.antecedentesRechazados`, separado de los aplicados.
+ * Sin evento de dominio, no incrementa la revisión global y es inmutable.
  */
 export interface AntecedenteRechazado {
   readonly comando: Comando;
@@ -90,7 +92,7 @@ export interface AntecedenteRechazado {
 export type InstantaneaRegistro =
   | Readonly<Organizacion>
   | Readonly<PropuestaComercial>
-  | Readonly<SolicitudCorreccion>;
+  | Readonly<Solicitud>;
 
 /** Evento de dominio confirmado. Solo se agrega; nunca se edita ni se borra. */
 export interface Evento {
@@ -109,8 +111,8 @@ export interface Evento {
   readonly estadoNuevo: InstantaneaRegistro;
   /** Resumen breve y legible; el detalle está en los estados. */
   readonly efecto: string;
-  /** Ajuste: solicitud aprobada que corrige un antecedente confirmado; null si no es ajuste. */
+  /** Solicitud aprobada que origina el evento (ajuste o paso a Finalizado); null si no hay. */
   readonly solicitudId: SolicitudId | null;
-  /** Obligatorio en un ajuste. */
+  /** Obligatorio cuando hay solicitud. */
   readonly motivo: string | null;
 }

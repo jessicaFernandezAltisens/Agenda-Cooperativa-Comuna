@@ -1,9 +1,13 @@
 # Agenda Comuna
 
-CRM tipo agenda para Cooperativa Comuna (Uruguay). **Fase 1: estructura base e identidad visual.**
+CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-Stack: Vite + React 18 + TypeScript + Tailwind CSS 3 (compatible con Lovable).
-Datos: solo `localStorage`. Sin backend ni servicios externos (las tipografías van empaquetadas con `@fontsource`).
+**Estado: Fase 2.4, con el modelo de datos corregido tras la auditoría y pendiente de validación.** Están hechas la estructura base, la identidad visual y el modelo de datos (tipos y persistencia). Todavía no hay motor de reglas, ni semilla, ni pantallas de gestión.
+
+Stack: Vite + React 18 + TypeScript + Tailwind CSS 3, compatible con Lovable.
+Datos: solo `localStorage`, en una única clave (`agenda-comuna:estado`). No hay backend ni servicios externos; las tipografías van empaquetadas con `@fontsource`.
+
+> Los perfiles (Operación, Revisor, Auditor) son de demostración. **No son seguridad real.**
 
 ## Ejecutar en local
 
@@ -12,47 +16,47 @@ Requiere Node.js 18 o superior.
 ```bash
 npm install
 npm run dev        # http://localhost:8080
-npm run build      # compila en /dist
+npm run build      # comprueba tipos y compila en /dist
 npm run preview    # sirve la versión compilada
 ```
 
 ## Llevarlo a Lovable
 
-1. Subí esta carpeta a un repositorio de GitHub.
-2. En Lovable, importá o conectá ese repositorio.
-3. Lovable detecta Vite + Tailwind y el alias `@/` → `src/` sin configuración extra.
+1. Conecta este repositorio de GitHub desde Lovable.
+2. Lovable detecta Vite + Tailwind y el alias `@/` → `src/` sin configuración extra.
 
 ## Estructura
 
 ```
-agenda-comuna/
-├── docs/modelo-de-datos.md
-├── index.html                 # lang="es-UY", título y favicon
+├── docs/modelo-de-datos.md        # modelo, reglas, permisos y pendientes
+├── index.html                     # lang="es-UY"
 ├── public/favicon.svg
-├── tailwind.config.ts         # paleta, tipografías y sombras del pizarrón
-├── vite.config.ts             # alias @ → src, puerto 8080
-├── src/
-│   ├── main.tsx
-│   ├── App.tsx
-│   ├── index.css              # fondo papel, foco visible, hoja, chincheta, botones
-│   ├── config/etapas.ts       # etapas y sus colores (un solo lugar)
-│   ├── lib/storage.ts         # instantánea global en una sola clave de localStorage
-│   ├── config/perfiles.ts     # perfiles y actores sintéticos
-│   ├── config/areas.ts        # áreas de trabajo (catálogo cerrado)
-│   ├── config/app.ts          # zona horaria de referencia (America/Montevideo)
-│   ├── lib/perfilActivo.tsx   # perfil de demo elegido (en memoria)
-│   ├── types/                 # modelo de datos (ver docs/modelo-de-datos.md)
-│   │   ├── comun.ts · organizacion.ts
-│   │   ├── propuesta.ts (comercial) · solicitud.ts (corrección)
-│   │   ├── registro.ts (comandos y eventos) · persistencia.ts
-│   │   └── derivados.ts
-│   ├── components/
-│   │   ├── layout/Encabezado.tsx
-│   │   ├── layout/Pizarron.tsx
-│   │   ├── layout/SelectorPerfil.tsx     # «Entrás como» (demo, no es seguridad real)
-│   │   ├── layout/ListaSinContacto.tsx   # único uso del rojo ladrillo
-│   │   └── ui/EtiquetaEtapa.tsx
-│   └── pages/Inicio.tsx
+├── tailwind.config.ts             # paleta, tipografías y sombras del pizarrón
+├── vite.config.ts                 # alias @ → src, puerto 8080
+└── src/
+    ├── main.tsx · App.tsx
+    ├── index.css                  # fondo papel, foco visible, hoja, chincheta, botones
+    ├── config/
+    │   ├── etapas.ts              # 5 etapas, límites de días y colores
+    │   ├── areas.ts               # áreas de trabajo (catálogo cerrado)
+    │   ├── perfiles.ts            # perfiles y actores sintéticos
+    │   └── app.ts                 # zona horaria de referencia (America/Montevideo)
+    ├── lib/
+    │   ├── storage.ts             # lectura clasificada y escritura protegida de la clave única
+    │   └── perfilActivo.tsx       # perfil de demo elegido (en memoria)
+    ├── types/                     # modelo de datos
+    │   ├── comun.ts · organizacion.ts
+    │   ├── propuesta.ts           # propuesta comercial y sus revisiones
+    │   ├── solicitud.ts           # corrección y paso a Finalizado
+    │   ├── registro.ts            # comandos, antecedentes rechazados y eventos
+    │   ├── persistencia.ts        # formatos v1/v2 y estados de lectura
+    │   └── derivados.ts           # cálculos no persistidos, CSV y conciliación
+    ├── components/
+    │   ├── layout/Encabezado.tsx · SelectorPerfil.tsx
+    │   ├── layout/ListaSinContacto.tsx   # único uso del rojo ladrillo
+    │   ├── layout/Pizarron.tsx
+    │   └── ui/EtiquetaEtapa.tsx
+    └── pages/Inicio.tsx
 ```
 
 ## Identidad visual
@@ -67,6 +71,10 @@ agenda-comuna/
 | `blanco` | #FFFFFF | Hojas |
 | `cielo` | #8FA7B3 | Etapa «Consulta» |
 
+- Títulos en Space Grotesk (`font-titulo`) y textos en IBM Plex Sans (`font-texto`).
+- Etapas con fondo claro, borde y punto de color, siempre con texto.
+- Accesibilidad: enlace «Saltar al pizarrón», foco visible y `prefers-reduced-motion`.
+
 ## Etapas oficiales
 
 | Etapa | Días sin contacto antes de la marca |
@@ -77,12 +85,8 @@ agenda-comuna/
 | Finalizado | Sin límite |
 | En pausa | Sin límite |
 
-«Sin contacto» no es una etapa: es una marca que se calcula sola al superar el límite (motor de reglas en una fase posterior). Finalizado y En pausa nunca la reciben.
+«Sin contacto» no es una etapa: es una marca que calcula la app (todavía no activa). Finalizado y En pausa nunca la reciben.
 
 ## Tipos de organización
 
 Sindicato · Cooperativa de primer grado · Cooperativa de segundo grado · Organización social · Gremial · Otra institución.
-
-- Títulos: Space Grotesk (`font-titulo`). Textos: IBM Plex Sans (`font-texto`).
-- Etapas con fondos claros (`*-claro`), borde y punto de color, siempre con texto.
-- Accesibilidad: enlace «Saltar al pizarrón», foco visible, `prefers-reduced-motion`.

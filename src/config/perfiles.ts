@@ -10,12 +10,12 @@ export const PERFILES = [
   {
     id: "operacion",
     nombre: "Operación",
-    descripcion: "Gestiona organizaciones, crea propuestas y solicita correcciones.",
+    descripcion: "Gestiona organizaciones, crea propuestas y solicita correcciones y el paso a Finalizado.",
   },
   {
     id: "revisor",
     nombre: "Revisor",
-    descripcion: "Registra decisiones comerciales, decide correcciones y autoriza el paso a Finalizado.",
+    descripcion: "Registra decisiones comerciales, decide solicitudes y autoriza el paso a Finalizado.",
   },
   {
     id: "auditor",
