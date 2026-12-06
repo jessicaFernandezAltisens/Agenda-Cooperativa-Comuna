@@ -306,7 +306,7 @@ Se usan la entidad `Solicitud` y sus dos tipos aprobados. No hay entidad de cier
 
 **D-3, verificado (Fase 1.4).** En la única operación que afecta a dos registros (`decidir-solicitud` aprobada), la validación exige que la `revisionEsperada` coincida con la versión de la solicitud **y** que el evento sobre la organización parta exactamente de `versionPartida` (prueba V1). Un historial con una aprobación sobre una organización que cambió después de la partida se rechaza. El motor, cuando exista, debe comprobar las dos versiones antes de aplicar.
 
-## 7. Semilla (plan aprobado, sin generar) [B] / [I]
+## 7. Semilla (implementada en la Fase 2.6: `src/semilla/`) [B] / [I]
 
 Se genera **una sola vez**: cuando la clave no existe. Se guarda como una instantánea v2 completa y **los comandos históricos no se vuelven a ejecutar al cargar**.
 
@@ -329,7 +329,7 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | 3 | `crear-solicitud` S2 `correccion` (`contactoRol`), organización 7, `versionPartida` 2, con motivo de los cambios | Operación | 0 | S2 0→1 | **Ajuste pendiente, sin aplicar** |
 | 4 | `crear-solicitud` S3 `correccion`, organización 4, `versionPartida` 1, con motivo de los cambios | Operación | 0 | S3 0→1 | Pendiente |
 | 5 | `decidir-solicitud` S3 rechazada, con motivo de la decisión | Revisor | 1 | S3 1→2 | **Rechazada**; la organización 4 no cambia |
-| — | `cambiar-etapa` de la organización 3 a Finalizado | Operación | 1 | Ninguno | `antecedentesRechazados`, `regla-incumplida` |
+| — | `cambiar-etapa` de la organización 3 a Finalizado | Operación | 1 | Ninguno | `antecedentesRechazados`, `datos-invalidos` (resultado real del motor: «Finalizado requiere solicitud autorizada») |
 
 ### 7.3 Instantánea final que se guarda en `localStorage`
 
@@ -348,6 +348,20 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 - Último contacto (días antes de la generación): organización 1: 20 · 2: 18 · 3: 5 · 4: 12 · 5: 35 · 6: 8 · 7: 45 · 8: 90 · 9: 60 · 10: 3.
 - En la primera carga, «Sin contacto» muestra **las organizaciones 1, 2 y 5**. Después, la marca evoluciona con el calendario real y las fechas guardadas.
 - Instantes de los antecedentes (días antes de la generación): 1: 40 · 2: 38 · 3: 30 · 4: 10 · 5: 6 · antecedente rechazado: 4. Todos son posteriores a la creación de su registro y anteriores a la generación.
+
+### 7.5 Implementación (Fase 2.6)
+
+| Archivo | Responsabilidad |
+|---|---|
+| `semilla/semilla.ts` | `CATALOGO` (briefing + roles de contacto sintéticos) y `generarSemilla(reloj)`: estado base, antecedentes con el motor real y validación completa |
+| `semilla/inicializacion.ts` | `inicializarAlmacen(adaptador, reloj)`: semilla solo si la clave no existe |
+
+- **Antecedentes con el motor real** [T]: los cinco comandos se ejecutan con las reglas y la validación del motor, y el sexto se envía al motor para guardar su rechazo exacto (código y detalle) sin eventos. Como el estado base lleva las fechas de contacto **finales** del catálogo (A-10), ejecutar el motor con el reloj 40 días atrás haría que la validación las viera como futuras. Por eso cada comando se ejecuta el día de generación con un instante marcador único, y después cada marcador se sustituye por su instante histórico. La instantánea final se valida entera con `validarV2`; ninguna validación se desactiva.
+- **Comando rechazado** [Fase 2.6]: organización 3, como se aprobó en la Fase 1.4. La organización 8 ya está en Finalizado y el intento no sería coherente. Código `datos-invalidos`: es el que devuelve el motor para ese comando (el plan decía `regla-incumplida`). Así, si se vuelve a enviar, la respuesta coincide con lo registrado.
+- **Ids de la semilla** [T]: fijos y legibles con el prefijo del modelo (`org_semilla_01`…`10`, `prp_semilla_01/02/10`, `rpc_semilla_NN_1`, `sol_semilla_cierre_07`, `sol_semilla_ajuste_07`, `sol_semilla_correccion_04`, `cmd_semilla_1`…`6`, `evt_semilla_01`…`06`). Cumplen el formato validado; los registros creados durante el uso siguen usando UUID.
+- **Datos de ejemplo**: todos los nombres llevan «(ejemplo)». Contactos por rol, sin nombres de personas. No se incluye el ciclo de formación abierto de la cooperativa.
+- **Resultado en la generación**: 10 activas (Consulta 2 · Propuesta enviada 3 · Trabajo en curso 2 · Finalizado 2 · En pausa 1). «Sin contacto»: Gremial (35), Gráficos (20) y Federación (18). El escenario narrativo del briefing menciona dos, pero el catálogo y los límites dan tres: se respetan las reglas sin forzar datos.
+- **Inicialización**: sin clave → `sembrado`, con una escritura. Clave válida, incluidas listas vacías → `existente`, sin escribir. Clave inválida, truncada, desconocida o v1 → `no-utilizable`, sin escribir ni regenerar. Fallo del guardado inicial → `fallo-guardado`: no hay estado confirmado, la clave sigue ausente y se puede reintentar. No se usa `localStorage.clear()` ni se tocan otras claves.
 
 ## 8. Permisos
 
@@ -397,7 +411,8 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 2.3 · Seguimiento (`tests/seguimiento.test.ts`): S1–S6, D1 (6 casos)–D6, C1–C3, Q1, G1–G5, F1 (caso de aceptación de la Federación) | 27 |
 | Fase 2.4 · Propuestas (`tests/propuestas.test.ts`): PC1–PC21 y AC (caso de aceptación) | 22 |
 | Fase 2.5 · Solicitudes (`tests/solicitudes.test.ts`): SL1–SL23 y casos de aceptación A–E | 28 |
-| **Total** | **214** |
+| Fase 2.6 · Semilla (`tests/semilla.test.ts`): SE1–SE25 y FS (Federación con la semilla real) | 26 |
+| **Total** | **240** |
 
 Fase 2.4: O26 se adaptó de nuevo porque `crear-propuesta` ya tiene regla. Ahora comprueba `decidir-solicitud` y `crear-solicitud`, que siguen pendientes (Fase 2.5).
 
@@ -437,6 +452,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-9 | Una propuesta pendiente de una organización archivada ya no puede decidirse (R-5 se extiende a las operaciones comerciales). Su antecedente sigue consultable. Si hiciera falta registrar la respuesta tras archivar, requiere decisión. (Las solicitudes, en cambio, sí pueden rechazarse: sección 6.6) |
 | R-11 | Una solicitud pendiente queda obsoleta en cuanto la organización cambia (por ejemplo, al registrar contacto), y aprobarla devuelve `conflicto-version`. El Revisor debe rechazarla y Operación crear otra. El modelo no prevé retirar una solicitud propia |
 | R-10 | Una propuesta aceptada es final: el modelo no prevé una nueva revisión ni la retirada. Cualquier cambio posterior requeriría ampliar el modelo |
+| R-12 | La interfaz todavía no llama a `inicializarAlmacen`: la pantalla de inicio lee la clave directamente y el motor, sin clave, parte de un estado vacío en memoria. En la Fase 3 hay que inicializar antes de crear el motor, y no crearlo si el resultado es `fallo-guardado` o `no-utilizable` |
 | R-8 | `registrar-contacto` lleva la fecha en el comando y debe ser «hoy». Si un fallo de persistencia se reintenta con el mismo id después de medianoche (Montevideo), el reintento se rechaza (`regla-incumplida`): la interfaz deberá emitir un comando nuevo con la fecha del día |
 | R-6 | Una edición con los mismos valores genera un evento sin cambios reales. El modelo lo admite; rechazarla sería una regla nueva |
 | R-7 | El modelo admite `localidad: ""`; la interfaz debe enviar `null` cuando no haya localidad. Que `contactoRol` sea un rol y no un nombre personal no se puede comprobar automáticamente |
