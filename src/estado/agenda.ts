@@ -11,10 +11,10 @@
  */
 import { crearMotor, type Motor } from "@/motor/motor";
 import { adaptadorLocalStorage, type AdaptadorPersistencia } from "@/motor/persistencia";
-import { hoyDe, relojDelSistema, type Reloj } from "@/motor/reloj";
+import { hoyDe, instanteDe, relojDelSistema, type Reloj } from "@/motor/reloj";
 import type { ResultadoEjecucion } from "@/motor/tipos";
 import { inicializarAlmacen } from "@/semilla/inicializacion";
-import type { Fecha } from "@/types/comun";
+import type { Fecha, Instante } from "@/types/comun";
 import type { PersistenciaV2 } from "@/types/persistencia";
 import type { EventoId } from "@/types/registro";
 
@@ -38,6 +38,8 @@ export interface Agenda {
   ejecutar(comando: unknown): ResultadoEjecucion;
   /** «Hoy» en America/Montevideo según el reloj de la agenda. */
   hoy(): Fecha;
+  /** Instante actual del reloj de la agenda (Fase 3.3: para el campo `instante` de los comandos). */
+  instante(): Instante;
   suscribir(fn: () => void): () => void;
   /** Cantidad de suscriptores activos (para comprobar la liberación de suscripciones). */
   suscriptores(): number;
@@ -96,6 +98,7 @@ export function crearAgenda(opciones: OpcionesAgenda = {}): Agenda {
         ? motor.ejecutar(comando)
         : { estado: "no-disponible", detalle: "La agenda no está disponible: no se guardó ningún cambio." },
     hoy: () => hoyDe(reloj),
+    instante: () => instanteDe(reloj),
     suscribir: (fn) => {
       oyentes.add(fn);
       return () => {

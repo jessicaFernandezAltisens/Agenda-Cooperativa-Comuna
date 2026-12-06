@@ -15,6 +15,11 @@ import type { PropuestaComercial, PropuestaId, RevisionPropuestaComercial } from
 import type { Evento, RefEntidad } from "@/types/registro";
 import type { EstadoDecisionRevision, Solicitud, SolicitudId } from "@/types/solicitud";
 
+/** Organización por id (activa o archivada), o undefined si no existe. */
+export function organizacionPorId(estado: Readonly<PersistenciaV2>, id: OrganizacionId): Organizacion | undefined {
+  return estado.organizaciones.find((o) => o.id === id);
+}
+
 export function organizacionesActivas(estado: Readonly<PersistenciaV2>): readonly Organizacion[] {
   return estado.organizaciones.filter((o) => o.archivadaEn === null);
 }

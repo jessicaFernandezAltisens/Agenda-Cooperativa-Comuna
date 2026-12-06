@@ -8,10 +8,12 @@ interface Props {
   porEtapa: Readonly<Record<EtapaId, readonly Organizacion[]>>;
   /** Cantidad de activas por etapa (consulta `conteoPorEtapa`), derivada de los registros fuente. */
   conteo: ConteoPorEtapa;
+  /** Abre la ficha de una organización (Fase 3.3). */
+  onAbrir?: (organizacion: Organizacion) => void;
 }
 
 /** Columnas por etapa. En 360 px se apilan; en pantallas anchas, una al lado de la otra. */
-export function Pizarron({ porEtapa, conteo }: Props) {
+export function Pizarron({ porEtapa, conteo, onAbrir }: Props) {
   return (
     <ul
       className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-5"
@@ -47,9 +49,16 @@ export function Pizarron({ porEtapa, conteo }: Props) {
                 ) : (
                   <ul className="flex flex-col gap-2" aria-label={`Organizaciones en ${etapa.nombre}`}>
                     {porEtapa[etapa.id].map((o) => (
-                      <li key={o.id} className="rounded border border-carbon/30 bg-papel px-2 py-1.5">
-                        <span className="block font-medium leading-snug">{o.nombre}</span>
-                        <span className="block text-xs text-carbon/80">{o.localidad ?? "Sin localidad"}</span>
+                      <li key={o.id}>
+                        <button
+                          type="button"
+                          data-abrir-org={o.id}
+                          onClick={() => onAbrir?.(o)}
+                          className="block w-full rounded border border-carbon/30 bg-papel px-2 py-1.5 text-left hover:border-carbon hover:bg-blanco"
+                        >
+                          <span className="block break-words font-medium leading-snug">{o.nombre}</span>
+                          <span className="block text-xs text-carbon/80">{o.localidad ?? "Sin localidad"}</span>
+                        </button>
                       </li>
                     ))}
                   </ul>

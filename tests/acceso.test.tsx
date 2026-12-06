@@ -235,12 +235,16 @@ describe("Fase 3.2 · Acceso local de demostración", () => {
     const c = montar(agenda);
     entrar(c, { perfil: "operacion" });
     const antes = guardado();
-    const pantalla = c.querySelector("#pizarron")!.innerHTML;
+    // Fase 3.3: se comparan los datos de negocio en pantalla (pizarrón y «Sin contacto»). El panel completo ya no
+    // es idéntico entre perfiles porque «Nueva organización» solo se muestra a Operación.
+    const datosEnPantalla = () =>
+      c.querySelector('[aria-labelledby="titulo-sin-contacto"]')!.innerHTML + c.querySelector('[aria-label="Etapas de la relación"]')!.innerHTML;
+    const pantalla = datosEnPantalla();
     for (const perfil of ["revisor", "auditor", "operacion"] as const) {
       cerrarSesion(c);
       entrar(c, { perfil });
       expect(perfilEnEncabezado(c)).toContain(perfil === "operacion" ? "Operación" : perfil === "revisor" ? "Revisor" : "Auditor");
-      expect(c.querySelector("#pizarron")!.innerHTML).toBe(pantalla);
+      expect(datosEnPantalla()).toBe(pantalla);
     }
     expect(guardado()).toBe(antes);
     expect(setItem).toHaveBeenCalledTimes(1);

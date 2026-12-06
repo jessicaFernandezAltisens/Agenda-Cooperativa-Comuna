@@ -815,6 +815,19 @@ export function validarEstructuraComando(c: unknown, hoy: string = hoyEnReferenc
 }
 
 /**
+ * Fase 3.3 · Comprobación de UN campo editable de organización con exactamente las mismas reglas que aplica el
+ * motor a los datos de `crear-organizacion` y `editar-organizacion` (no vacío, catálogo, fecha real y no futura).
+ * Solo se exporta para que los formularios señalen el campo con error ANTES de enviar un comando: así un dato
+ * mal escrito no se convierte en un rechazo registrado. No añade ni cambia ninguna regla.
+ */
+export function validarCampoOrganizacion(campo: string, valor: unknown, hoy: string = hoyEnReferencia()): ResultadoValidacion {
+  return ejecutar(() => {
+    exigir(CAMPOS_EDITABLES.includes(campo), "estructura-incompleta", `Campo no autorizado: ${campo}.`);
+    validarCampo(campo, valor, hoy, campo);
+  });
+}
+
+/**
  * ¿El comando es IDENTIFICABLE? Forma básica válida (id, tipo, entidad, actor, instante y revisión esperada),
  * la misma que se exige a un antecedente rechazado. Sus datos pueden ser inválidos.
  * Solo los rechazos definitivos de comandos identificables se registran de forma permanente.

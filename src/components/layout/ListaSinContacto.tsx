@@ -7,13 +7,15 @@ interface Props {
   organizaciones: readonly Organizacion[];
   /** «Hoy» en America/Montevideo, para calcular los días. */
   hoy: Fecha;
+  /** Abre la ficha de una organización (Fase 3.3). */
+  onAbrir?: (organizacion: Organizacion) => void;
 }
 
 /**
  * Lista «Sin contacto»: único lugar donde se usa el rojo ladrillo.
  * Muestra la marca calculada por el dominio; no guarda días ni contadores.
  */
-export function ListaSinContacto({ organizaciones, hoy }: Props) {
+export function ListaSinContacto({ organizaciones, hoy, onAbrir }: Props) {
   const cantidad = organizaciones.length;
   return (
     <section
@@ -39,7 +41,14 @@ export function ListaSinContacto({ organizaciones, hoy }: Props) {
           <ul className="mt-3 flex flex-col gap-2" aria-label="Organizaciones sin contacto">
             {organizaciones.map((o) => (
               <li key={o.id} className="flex flex-wrap items-baseline justify-between gap-x-3 rounded border-2 border-ladrillo bg-blanco px-3 py-2">
-                <span className="font-medium">{o.nombre}</span>
+                <button
+                  type="button"
+                  data-abrir-org={o.id}
+                  onClick={() => onAbrir?.(o)}
+                  className="min-h-11 break-words text-left font-medium underline decoration-ladrillo decoration-2 underline-offset-4 hover:decoration-4"
+                >
+                  {o.nombre}
+                </button>
                 <span className="text-sm">
                   <strong>{diasSinContacto(o, hoy)} días</strong> sin contacto (límite: {limiteDeEtapa(o.etapa)})
                 </span>

@@ -468,7 +468,11 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 3.1 · Pantalla conectada (`tests/agendaReact.test.tsx`, jsdom): RX1–RX8 | 8 |
 | **Subtotal hasta la Fase 3.1** | **312** |
 | Fase 3.2 · Acceso local y perfiles (`tests/acceso.test.tsx`, jsdom): AC1–AC19 | 19 |
-| **Total** | **331**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 3.2** | **331** |
+| Fase 3.3 · Gestión de organizaciones (`tests/organizacionesUi.test.tsx`, jsdom, motor integrado): OU1–OU24 | 24 |
+| **Total** | **355**, sin fallos esperados, omitidas ni pendientes |
+
+Fase 3.3: en AC13 se compara el contenido de negocio en pantalla (pizarrón y «Sin contacto») en lugar del panel completo, porque «Nueva organización» solo se muestra a Operación; la comprobación (cambiar de perfil no altera los datos) es la misma.
 
 Fase 3.2: RX1–RX8 solo cambian su **preparación**: `montar` entra con la clave de la demo y el perfil Operación (`tests/apoyoReact.ts`). Sus comprobaciones son las mismas. En RX5, «ningún botón salvo el selector de perfil» pasa a «ningún botón en el contenido principal» (`main button`), porque el encabezado tiene ahora «Cerrar sesión»; sigue comprobando que no hay botón de reintento.
 
@@ -512,8 +516,8 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-3 | Idempotencia de los rechazos tras recargar | — | **Resuelto para comandos registrables con persistencia satisfactoria** (Fase 2.7.1) | Opción B: rechazos definitivos registrados en `antecedentesRechazados`; D-9 revisada (sección 6.1). **Limitación documentada:** los comandos **no registrables** (forma básica inválida: id, tipo, actor o entidad no reconocibles) solo se recuerdan en la sesión y se reevalúan tras recargar; el caso de fallo del registro está en R-16 | — | CA-10, CA-11 (nivel de motor) |
 | R-4 | Varias pestañas: el motor trabaja sobre su estado en memoria; si otra pestaña guarda entretanto, la siguiente escritura la sustituye sin detectarlo | Medio en uso con varias pestañas; nulo en una sesión de edición | **Limitación de una sola sesión de edición** | D-10 pospuesta; sin exclusión entre dispositivos [B] | Fuera del alcance actual | — |
 | R-5 | Modificaciones ordinarias sobre organizaciones archivadas | — | **Resuelto (Fase 2.3)** | Rechazadas en el motor (sección 6.3) | — | — |
-| R-6 | Una edición (o corrección) con los mismos valores genera un evento sin cambios reales | Bajo: ruido en el historial | Abierto, aceptado por el modelo | El motor lo admite; la interfaz no enviará ediciones sin cambios | Fase 3 | — |
-| R-7 | `localidad: ""` es admitida; que `contactoRol` sea un rol no se puede verificar | Bajo | Abierto | La interfaz enviará `null` sin localidad y orientará a escribir un rol | Fase 3 | — |
+| R-6 | Una edición (o corrección) con los mismos valores genera un evento sin cambios reales | Bajo: ruido en el historial | **Resuelto en la interfaz de edición (Fase 3.3)**; la regla de dominio no cambia (el motor lo sigue admitiendo) | El formulario compara con la versión de partida, tras normalizar, y sin cambios efectivos no envía ningún comando; solo envía los campos que cambian. Las correcciones (solicitudes) llegarán en su fase | Correcciones: fase de solicitudes | Edición |
+| R-7 | `localidad: ""` es admitida; que `contactoRol` sea un rol no se puede verificar | Bajo | **Resuelto en la interfaz (Fase 3.3)** respecto a la localidad; el rol sigue sin poder verificarse | Los formularios envían `null` si la localidad queda vacía o con solo espacios, y orientan a escribir un rol («nunca el nombre de una persona»). El motor no cambia | — | Alta y edición |
 | R-8 | `registrar-contacto` lleva la fecha y debe ser «hoy»: un reintento tras un fallo de guardado después de medianoche (Montevideo) se rechaza | Bajo | Abierto | La interfaz emitirá un comando nuevo con la fecha del día | Fase 4 | CA-10 (reintento con el mismo id) |
 | R-9 | Una propuesta pendiente de una organización archivada no puede decidirse (las solicitudes sí pueden rechazarse) | Bajo | Aceptado [T] | Protección del archivo lógico | Solo si se pide registrar respuestas tras archivar | — |
 | R-10 | Una propuesta aceptada es final: sin nueva revisión ni retirada | Bajo | Aceptado (modelo) | — | Solo si se amplía el modelo | — |
@@ -524,6 +528,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-15 | **Nuevo (Fase 2.7).** El briefing pide historial por registro **y período**; hoy solo existe `historialDeRegistro` | Bajo | Abierto | Añadir una consulta pura por período al construir el historial | Fase 3 | Historial |
 | R-16 | Si el registro técnico de un rechazo falla y se recarga antes de reenviarlo, el comando se vuelve a evaluar (no había resultado permanente) | Bajo: solo con un fallo del almacenamiento | **Abierto**, no cerrado definitivamente | El rechazo se devuelve con `registroPendiente` y la interfaz conserva el id y el borrador para reenviarlo | **Fase 4** (recuperación) | CA-10 (caso límite) |
 | R-17 | **Nuevo (Fase 3.1).** «Hoy» se calcula al renderizar: si la página queda abierta después de medianoche (Montevideo), los días sin contacto no se actualizan hasta el siguiente cambio confirmado o recarga | Bajo | Abierto (sin cambios en la Fase 3.2; cerrar sesión y volver a entrar vuelve a renderizar el pizarrón y recalcula «hoy», pero no es una solución) | Sin temporizador en esta subfase | Fase 3 (pantallas operativas) | «Sin contacto» |
+| R-19 | **Nuevo (Fase 3.3).** Las organizaciones archivadas no tienen todavía una vía de consulta en la interfaz: solo se ve su ficha justo después de archivarlas | Bajo: los datos e historial se conservan | Abierto | Llegará con el buscador y los filtros, que esta subfase excluye | Fase 3 (buscador y filtros) | Archivo |
 | R-18 | **Nuevo (Fase 3.2).** La clave de la demo está en el código del cliente (`config/acceso.ts`) y se puede leer en el navegador; el perfil se elige libremente | Aceptado por diseño: es una demostración | Documentado | Aviso visible en la entrada y en el encabezado; los permisos siguen en el motor; sin credenciales ni datos personales reales | Solo si se pide acceso real (fuera del alcance) | Acceso |
 
 ## 12. Cierre de la Fase 2 (Fase 2.8, pendiente de aprobación)
@@ -584,3 +589,33 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 - Foco visible dorado sobre el oliva del encabezado (`.sobre-oliva`), donde el contorno carbón no contrasta.
 
 Riesgos: R-18 (clave pública por diseño). R-17 sigue abierto para la Fase 3. R-8 y R-16 no se tocan (Fase 4).
+
+## 15. Gestión de organizaciones (Fase 3.3)
+
+**Requisitos obligatorios (briefing de la Fase 3.3):** ficha desde el pizarrón y desde «Sin contacto» con los campos del modelo; alta solo para Operación, siempre en Consulta; edición solo para Operación sobre activas que no estén en Finalizado, con la versión visible al abrir como revisión esperada; archivo con confirmación explícita; acciones ocultas a Revisor y Auditor; éxito solo tras confirmar el motor; reintento con el mismo comando; R-6 y R-7 resueltos en la interfaz. El motor sigue siendo la autoridad: no se modificó ninguna regla.
+
+| Archivo | Responsabilidad |
+|---|---|
+| `estado/formularioOrganizacion.ts` | Lógica pura de los formularios: valores ↔ datos de comando, normalización (R-7), errores por campo con las comprobaciones del motor, cambios efectivos (R-6), explicación de conflictos y mensajes de rechazo |
+| `estado/useOperacion.ts` | Una operación = un comando con su id, conservado mientras el contenido no cambie |
+| `estado/ids.ts` | `cmd_<uuid>` y `org_<uuid>`, mismo formato que `evt_<uuid>` del motor |
+| `components/organizaciones/FichaOrganizacion.tsx` | Ficha de consulta, acciones según perfil y confirmación de archivo |
+| `components/organizaciones/FormularioOrganizacion.tsx` y `Campo.tsx` | Alta y edición; errores asociados a su campo; avisos de fallo, rechazo y conflicto |
+| `pages/Inicio.tsx` | Vista del panel en memoria (pizarrón, ficha, edición, alta), sin rutas |
+| `components/layout/Pizarron.tsx`, `ListaSinContacto.tsx` | Las tarjetas abren la ficha |
+
+Añadidos sin cambiar reglas: `validarCampoOrganizacion` (exporta, campo a campo, la misma comprobación que el motor aplica a los datos de los comandos de organización), `organizacionPorId` (consulta pura) y `Agenda.instante()` (instante del reloj de la agenda para el campo `instante` de los comandos).
+
+**Por qué la interfaz comprueba antes de enviar [T].** Un comando identificable con datos inválidos es un rechazo definitivo que el motor registra en `antecedentesRechazados`. Para no registrar cada dato mal escrito, el formulario señala el error con las mismas funciones del motor (`validarCampoOrganizacion` y `nombreEnUso`) y no envía nada. El motor vuelve a comprobarlo todo al recibir el comando.
+
+**Operaciones y reintentos.**
+- Mismo contenido (tipo, objetivo y revisión esperada, actor, datos) ⇒ mismo comando, mismo id, mismo instante. Un fallo de guardado conserva el formulario y el id; «Probá de nuevo» reenvía exactamente el mismo comando.
+- Contenido distinto (por ejemplo, tras un rechazo definitivo o tras revisar un conflicto) ⇒ operación nueva con id nuevo. Nunca se reutiliza un id con datos distintos.
+- Doble confirmación: la segunda reenvía el mismo comando y el motor responde `repetido`; no hay efectos duplicados.
+- Rechazo con `registroPendiente`: se muestra el aviso y el reintento con los mismos datos reenvía el mismo comando. Las pruebas adversas de R-8 y R-16 quedan para la Fase 4.
+
+**Conflicto de versión.** No se sobrescribe nada; se conserva el borrador y se explica qué cambió (campo, antes y ahora; etapa o archivo). «Revisá los datos» rebasa el borrador sobre la versión actual [T]: los campos que la persona cambió conservan lo escrito y los que no tocó toman el valor actual, para no deshacer un cambio ajeno. Si ahora está archivada o en Finalizado, no se ofrece guardar.
+
+**Decisiones técnicas [T].** Se quitan los espacios de los extremos de los textos (el nombre único ya los ignoraba). El alta y el archivo devuelven a una vista con aviso `role="status"`; la edición vuelve a la ficha. La fecha de último contacto propone «hoy» y limita el selector con `max`. Escape cancela la confirmación de archivo. Una archivada solo se ve en su ficha inmediatamente después de archivarla (R-19).
+
+Riesgos: R-6 y R-7 resueltos en la interfaz; R-19 nuevo; R-17 sigue abierto para la Fase 3; R-8 y R-16, Fase 4; R-4 (una sola sesión de edición) se mantiene: la comprobación previa de nombre usa el estado de esta pestaña y el motor es quien decide.
