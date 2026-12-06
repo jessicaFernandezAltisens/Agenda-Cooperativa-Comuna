@@ -4,12 +4,21 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 3.1, inicialización y motor conectados con React, pendiente de aprobación.** El pizarrón muestra los datos confirmados (semilla incluida). Todavía no hay botones operativos ni formularios. Ver `docs/modelo-de-datos.md`, sección 13. Están hechas la estructura base, la identidad visual, el modelo de datos (tipos, persistencia y validación de copias) y el motor de reglas completo: organizaciones (crear, editar, archivar), cambio de etapa, registro de contacto, cálculo de «Sin contacto», propuestas comerciales con sus revisiones y decisiones, y solicitudes de corrección, ajuste y cierre, con sus consultas. La semilla sintética (10 organizaciones de ejemplo con sus antecedentes) se genera solo cuando la clave no existe. Todavía no hay migración ni pantallas de gestión.
+**Estado: Fase 3.2, acceso local y perfiles de demostración, pendiente de aprobación.** La app abre en una pantalla de acceso (clave de demostración y perfil); después muestra el pizarrón con los datos confirmados (semilla incluida). Todavía no hay botones operativos ni formularios. Ver `docs/modelo-de-datos.md`, secciones 13 y 14. Están hechas la estructura base, la identidad visual, el modelo de datos (tipos, persistencia y validación de copias) y el motor de reglas completo: organizaciones (crear, editar, archivar), cambio de etapa, registro de contacto, cálculo de «Sin contacto», propuestas comerciales con sus revisiones y decisiones, y solicitudes de corrección, ajuste y cierre, con sus consultas. La semilla sintética (10 organizaciones de ejemplo con sus antecedentes) se genera solo cuando la clave no existe. Todavía no hay migración ni pantallas de gestión.
 
 Stack: Vite + React 18 + TypeScript + Tailwind CSS 3.
 Datos: solo `localStorage`, en una única clave (`agenda-comuna:estado`). No hay backend ni servicios externos; las tipografías van empaquetadas con `@fontsource`.
 
 > Los perfiles (Operación, Revisor, Auditor) son de demostración. **No son seguridad real.**
+
+## Acceso de demostración
+
+Al abrir la app se pide una clave y un perfil.
+
+- **Clave de la demo:** `comuna-demo-2026`. Es sintética y pública: está en el código y cualquiera puede leerla en el navegador. **Acceso local de demostración. No verifica tu identidad ni ofrece seguridad real.**
+- **Cambiarla:** edita el valor de `CLAVE_DEMO` en `src/config/acceso.ts` (es el único lugar donde se define) y vuelve a compilar. No pongas ahí una contraseña real.
+- **Perfil:** se elige al entrar (Operación, Revisor o Auditor). Para cambiarlo, «Cerrar sesión» y volver a entrar.
+- La sesión vive solo en memoria: al recargar la página hay que volver a escribir la clave. Cerrar sesión o recargar **no borra** los datos guardados ni vuelve a generar la semilla.
 
 ## Ejecutar en local
 
@@ -43,6 +52,7 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     ├── config/
     │   ├── etapas.ts              # 5 etapas, límites de días y colores
     │   ├── areas.ts               # áreas de trabajo (catálogo cerrado)
+    │   ├── acceso.ts              # clave de la demo y aviso de acceso local
     │   ├── perfiles.ts            # perfiles y actores sintéticos
     │   ├── permisos.ts            # perfil autorizado por tipo de comando
     │   └── app.ts                 # zona horaria de referencia (America/Montevideo)
@@ -51,7 +61,7 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     │   ├── validacion.ts          # validación de integridad de copias v1/v2
     │   ├── seguimiento.ts         # días sin contacto y marca «Sin contacto» (calculados)
     │   ├── consultas.ts           # consultas derivadas: activas, por etapa, contadores, «Sin contacto», propuestas, solicitudes
-    │   └── perfilActivo.tsx       # perfil de demo elegido (en memoria)
+    │   └── perfilActivo.tsx       # sesión de demo en memoria: ingresar, cerrar sesión, perfil y actor
     ├── motor/                     # motor de reglas y reglas de negocio implementadas
     │   ├── motor.ts · reglas.ts · tipos.ts
     │   ├── reglasOrganizaciones.ts      # crear, editar y archivar organizaciones
@@ -71,12 +81,13 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     │   ├── persistencia.ts        # formatos v1/v2 y estados de lectura
     │   └── derivados.ts           # cálculos no persistidos, CSV y conciliación
     ├── components/
-    │   ├── layout/Encabezado.tsx · SelectorPerfil.tsx
+    │   ├── acceso/SelectorPerfil.tsx · AvisoAccesoLocal.tsx
+    │   ├── layout/Encabezado.tsx       # perfil activo y «Cerrar sesión»
     │   ├── layout/ListaSinContacto.tsx   # único uso del rojo ladrillo
     │   ├── layout/EstadoArranque.tsx     # carga y estados de error de arranque
     │   ├── layout/Pizarron.tsx
     │   └── ui/EtiquetaEtapa.tsx
-    └── pages/Inicio.tsx
+    └── pages/Acceso.tsx · Inicio.tsx
 ```
 
 ## Identidad visual
@@ -93,7 +104,7 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
 
 - Títulos en Space Grotesk (`font-titulo`) y textos en IBM Plex Sans (`font-texto`).
 - Etapas con fondo claro, borde y punto de color, siempre con texto.
-- Accesibilidad: enlace «Saltar al pizarrón», foco visible y `prefers-reduced-motion`.
+- Accesibilidad: enlace «Saltar al pizarrón», foco visible, errores anunciados (`role="alert"`), etiquetas en todos los campos, uso a 360 px sin desplazamiento horizontal y `prefers-reduced-motion`.
 
 ## Etapas oficiales
 

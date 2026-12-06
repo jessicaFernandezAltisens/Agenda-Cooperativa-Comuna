@@ -2,6 +2,11 @@
 /**
  * Fase 3.1 · Conexión con React: la pantalla real (App) en StrictMode, con el localStorage de jsdom,
  * la semilla real y reloj fijo. Sin librerías de pruebas adicionales: react-dom/client + act de React 18.3.
+ *
+ * Fase 3.2: el pizarrón ya no se abre directamente. Solo se adaptó la PREPARACIÓN (`montar` entra con la clave
+ * de la demo y el perfil Operación); las comprobaciones funcionales son las mismas. Única excepción de selector:
+ * RX5 buscaba «ningún botón salvo el selector de perfil»; ahora el encabezado tiene «Cerrar sesión», así que
+ * la misma comprobación (no hay botón de reintento) se limita al contenido principal (`main button`).
  */
 import { act, StrictMode, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -11,6 +16,7 @@ import { crearAgenda, type Agenda } from "@/estado/agenda";
 import { CLAVE_PERSISTENCIA, estadoVacio } from "@/lib/storage";
 import { relojFijo } from "@/motor/reloj";
 import { CATALOGO, idOrganizacionSemilla as org } from "@/semilla/semilla";
+import { entrar } from "./apoyoReact";
 import { copiaV1 } from "./fixtures";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -34,6 +40,7 @@ function montar(agenda: Agenda, elemento: ReactElement = <App agenda={agenda} />
   const raiz = createRoot(contenedor);
   act(() => raiz.render(<StrictMode>{elemento}</StrictMode>));
   desmontar = () => act(() => raiz.unmount());
+  entrar(contenedor); // Fase 3.2: acceso válido antes de ver el pizarrón
   return contenedor;
 }
 const texto = (c: HTMLElement) => c.textContent ?? "";
@@ -125,7 +132,7 @@ describe("Fase 3.1 · Pantalla inicial conectada a la agenda", () => {
       const c = montar(agenda);
       expect(c.querySelector('[role="alert"]')?.textContent).toContain(mensaje);
       expect(texto(c)).toContain("No los modificamos ni los borramos.");
-      expect(c.querySelector("button:not(#selector-perfil)")).toBeNull();
+      expect(c.querySelector("main button")).toBeNull();
       expect(agenda.ejecutar(contactoFederacion())).toMatchObject({ estado: "no-disponible" });
       expect(setItem).not.toHaveBeenCalled();
       expect(window.localStorage.getItem(CLAVE_PERSISTENCIA)).toBe(guardado);

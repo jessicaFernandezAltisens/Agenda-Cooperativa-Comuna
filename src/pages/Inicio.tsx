@@ -2,7 +2,7 @@ import { Encabezado } from "@/components/layout/Encabezado";
 import { EstadoArranque } from "@/components/layout/EstadoArranque";
 import { ListaSinContacto } from "@/components/layout/ListaSinContacto";
 import { Pizarron } from "@/components/layout/Pizarron";
-import { useAgenda, useFaseAgenda } from "@/estado/AgendaProvider";
+import { useAgenda, useFaseAgenda, useIniciarAgenda } from "@/estado/AgendaProvider";
 import {
   conteoPorEtapa,
   organizacionesActivas,
@@ -16,8 +16,10 @@ const avisoClase =
 /**
  * Pizarrón inicial. Lee el estado CONFIRMADO de la agenda y lo muestra mediante las consultas de dominio
  * (nada derivado se guarda). Sin motor operativo, muestra el estado de arranque y ningún dato provisional.
+ * Solo se monta con sesión abierta (ver `Puerta` en App): es aquí donde se inicia la agenda.
  */
 export function Inicio() {
+  useIniciarAgenda();
   const agenda = useAgenda();
   const fase = useFaseAgenda();
 

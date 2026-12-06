@@ -426,7 +426,7 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Consultar registros, propuestas, solicitudes e historial | ✅ | ✅ | ✅ [B] |
 | Consultar conciliación | ❌ | ❌ | ✅ [B] |
 
-[T] Mínimo privilegio. Las escrituras se controlan en el motor (`config/permisos.ts` y la regla creador ≠ decisor). Las consultas son funciones de lectura sin efectos: qué ve cada perfil lo decidirá la interfaz (A-18). Los perfiles son locales de demostración, **no son autenticación ni seguridad real**. El selector de perfil está ahora en el encabezado y pasará a la entrada cuando se implemente el acceso.
+[T] Mínimo privilegio. Las escrituras se controlan en el motor (`config/permisos.ts` y la regla creador ≠ decisor). Las consultas son funciones de lectura sin efectos: qué ve cada perfil lo decidirá la interfaz (A-18). Los perfiles son locales de demostración, **no son autenticación ni seguridad real**. Desde la Fase 3.2 el perfil se elige en la pantalla de acceso local (sección 14) y solo cambia cerrando sesión y volviendo a entrar.
 
 ## 9. Conciliación y exportación [B]
 
@@ -466,7 +466,11 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 2.7.1 · Correcciones (`tests/correcciones.test.ts`): R-3 N1–N11 y R-13 N12–N15 | 15 |
 | Fase 3.1 · Agenda sin React (`tests/agenda.test.ts`): AG1–AG9 | 9 |
 | Fase 3.1 · Pantalla conectada (`tests/agendaReact.test.tsx`, jsdom): RX1–RX8 | 8 |
-| **Total** | **312**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 3.1** | **312** |
+| Fase 3.2 · Acceso local y perfiles (`tests/acceso.test.tsx`, jsdom): AC1–AC19 | 19 |
+| **Total** | **331**, sin fallos esperados, omitidas ni pendientes |
+
+Fase 3.2: RX1–RX8 solo cambian su **preparación**: `montar` entra con la clave de la demo y el perfil Operación (`tests/apoyoReact.ts`). Sus comprobaciones son las mismas. En RX5, «ningún botón salvo el selector de perfil» pasa a «ningún botón en el contenido principal» (`main button`), porque el encabezado tiene ahora «Cerrar sesión»; sigue comprobando que no hay botón de reintento.
 
 Fase 2.7.1: I-6b e I-7b dejaron de ser `it.fails` porque R-3 está corregido. Los contadores de escrituras de las pruebas (`tests/apoyoMotor.ts` y el `localStorage` simulado de `integracion.test.ts`) cuentan las escrituras de **negocio**; las técnicas se cuentan aparte. «Estado intacto» se comprueba con `esperarNegocioIntacto`, que exige el negocio idéntico y, si no se registró ningún rechazo, el mismo objeto. Los títulos de I7, I-5 y PE1 se actualizaron porque describían el comportamiento anterior a la D-9 revisada.
 
@@ -519,7 +523,8 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-14 | El estado base de la semilla (revisión 0) contiene fechas posteriores al primer antecedente: propuestas creadas a −20, −18 y −3 días y siete contactos posteriores a −40 | Bajo: los antecedentes son coherentes entre sí; afecta a una reconstrucción «a una fecha» anterior | **Documentado como limitación de la base sintética** (sección 7.5) | Base sintética sin fecha de corte histórica única; sin eventos inventados | Fase 3 (historial por período, R-15) | Historial por período |
 | R-15 | **Nuevo (Fase 2.7).** El briefing pide historial por registro **y período**; hoy solo existe `historialDeRegistro` | Bajo | Abierto | Añadir una consulta pura por período al construir el historial | Fase 3 | Historial |
 | R-16 | Si el registro técnico de un rechazo falla y se recarga antes de reenviarlo, el comando se vuelve a evaluar (no había resultado permanente) | Bajo: solo con un fallo del almacenamiento | **Abierto**, no cerrado definitivamente | El rechazo se devuelve con `registroPendiente` y la interfaz conserva el id y el borrador para reenviarlo | **Fase 4** (recuperación) | CA-10 (caso límite) |
-| R-17 | **Nuevo (Fase 3.1).** «Hoy» se calcula al renderizar: si la página queda abierta después de medianoche (Montevideo), los días sin contacto no se actualizan hasta el siguiente cambio confirmado o recarga | Bajo | Abierto | Sin temporizador en esta subfase | Fase 3 (pantallas operativas) | «Sin contacto» |
+| R-17 | **Nuevo (Fase 3.1).** «Hoy» se calcula al renderizar: si la página queda abierta después de medianoche (Montevideo), los días sin contacto no se actualizan hasta el siguiente cambio confirmado o recarga | Bajo | Abierto (sin cambios en la Fase 3.2; cerrar sesión y volver a entrar vuelve a renderizar el pizarrón y recalcula «hoy», pero no es una solución) | Sin temporizador en esta subfase | Fase 3 (pantallas operativas) | «Sin contacto» |
+| R-18 | **Nuevo (Fase 3.2).** La clave de la demo está en el código del cliente (`config/acceso.ts`) y se puede leer en el navegador; el perfil se elige libremente | Aceptado por diseño: es una demostración | Documentado | Aviso visible en la entrada y en el encabezado; los permisos siguen en el motor; sin credenciales ni datos personales reales | Solo si se pide acceso real (fuera del alcance) | Acceso |
 
 ## 12. Cierre de la Fase 2 (Fase 2.8, pendiente de aprobación)
 
@@ -538,7 +543,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | Archivo | Responsabilidad |
 |---|---|
 | `estado/agenda.ts` | `crearAgenda()` y la instancia única `agendaDeLaAplicacion`. Sin React. Inicializa una vez (`iniciar` idempotente), crea el motor solo con datos utilizables, expone la instantánea y `ejecutar`, y avisa a los suscriptores **solo cuando el motor confirma** |
-| `estado/AgendaProvider.tsx` | Contexto y hooks: `AgendaProvider` (llama a `iniciar` en un efecto, inmune al doble efecto de StrictMode), `useAgenda` y `useFaseAgenda` (`useSyncExternalStore`: se vuelve a renderizar en cada confirmación y se da de baja al desmontar) |
+| `estado/AgendaProvider.tsx` | Contexto y hooks: `AgendaProvider` (publica la agenda; desde la Fase 3.2 la inicia `useIniciarAgenda` en el pizarrón, es decir, tras el acceso; inmune al doble efecto de StrictMode), `useAgenda` y `useFaseAgenda` (`useSyncExternalStore`: se vuelve a renderizar en cada confirmación y se da de baja al desmontar) |
 | `components/layout/EstadoArranque.tsx` | Cargando, fallo del guardado inicial (con «Probar de nuevo»), copia dañada, formato desconocido y versión anterior. Sin borrar ni modificar datos |
 | `pages/Inicio.tsx`, `Pizarron.tsx`, `ListaSinContacto.tsx` | Muestran el estado confirmado con `organizacionesActivas`, `organizacionesPorEtapa`, `conteoPorEtapa` y `organizacionesSinContacto` (y su cantidad), con «hoy» del reloj de la agenda (America/Montevideo) |
 
@@ -551,3 +556,31 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 
 - Sin motor, `ejecutar` devuelve `no-disponible` y no escribe nada. Los componentes no mutan entidades: el estado está congelado y no hay reglas de negocio en React.
 - Pruebas de componentes: **`jsdom`** (dependencia de desarrollo, la única nueva) para renderizar en Vitest con `react-dom/client` y el `act` de React 18.3. No entra en la compilación de la aplicación.
+
+## 14. Acceso local y perfiles de demostración (Fase 3.2)
+
+**Requisitos obligatorios (briefing de la Fase 3.2):** pantalla de acceso con identidad de Cooperativa Comuna, campo de clave, selector de los tres perfiles, botón «Ingresar», error si la clave no es correcta y el aviso «Acceso local de demostración. No verifica tu identidad ni ofrece seguridad real.»; sin datos de negocio ni acceso por URL antes de entrar; encabezado con nombre, perfil activo y «Cerrar sesión»; cerrar sesión no borra ni regenera datos ni genera eventos; una sola instancia del motor; ninguna clave de almacenamiento adicional.
+
+| Archivo | Responsabilidad |
+|---|---|
+| `config/acceso.ts` | `CLAVE_DEMO` (clave sintética, **único lugar** donde se define), `AVISO_ACCESO_LOCAL` y `claveDemoCorrecta` (comparación exacta) |
+| `lib/perfilActivo.tsx` | `SesionProvider` (sesión en memoria: `ingresar(clave, perfil)`, `cerrarSesion()`), `useSesion`, `usePerfilActivo` (solo con sesión) y `actorDePerfil` (perfil → actor sintético de `ACTORES_DEMO`) |
+| `pages/Acceso.tsx` | Formulario de acceso. Enter envía. Error con `role="alert"`, `aria-invalid` y `aria-describedby`; el foco vuelve al campo |
+| `components/acceso/SelectorPerfil.tsx` | Grupo de opciones nativo con `fieldset`/`legend` y la descripción de cada perfil asociada |
+| `components/acceso/AvisoAccesoLocal.tsx` | Aviso obligatorio, el mismo texto en la entrada y en el encabezado |
+| `App.tsx` (`Puerta`) | Sin sesión muestra siempre la entrada; con sesión, el pizarrón. No hay rutas: la URL no abre pantallas de trabajo |
+| `components/layout/Encabezado.tsx` | Nombre, «Entraste como …» y «Cerrar sesión». El selector de perfil del encabezado se eliminó: el perfil solo cambia volviendo a entrar |
+
+**Flujo.** La agenda no se inicia al cargar la página, sino al montarse el pizarrón tras un acceso correcto (`useIniciarAgenda`). `iniciar` es idempotente: StrictMode, cerrar sesión y volver a entrar (con el mismo u otro perfil) reutilizan el mismo motor y el mismo estado confirmado, sin volver a sembrar. Los estados de arranque de la Fase 3.1 (`fallo-guardado`, `no-utilizable`) se muestran igual, ya dentro de la sesión.
+
+**Perfiles.** La interfaz solo fija qué actor sintético usa la sesión (`act_operacion`, `act_revisor`, `act_auditor`). Los permisos de dominio siguen en el motor (`config/permisos.ts` y creador ≠ decisor); todavía no hay formularios ni acciones en pantalla.
+
+**Decisiones técnicas [T]** (no son requisitos literales del briefing):
+- La sesión y el perfil solo viven en memoria de React: al **recargar** hay que volver a escribir la clave. La clave escrita solo existe en el estado del formulario y se descarta al desmontarlo.
+- Valor de la clave: `comuna-demo-2026`. Comparación exacta (mayúsculas y espacios cuentan).
+- Perfil preseleccionado en la entrada: Operación (el primero de la lista).
+- El error de clave usa fondo dorado claro con borde carbón; el rojo ladrillo sigue reservado a «Sin contacto».
+- Las descripciones de los perfiles se ajustaron al texto del briefing (voseo); no cambian permisos.
+- Foco visible dorado sobre el oliva del encabezado (`.sobre-oliva`), donde el contorno carbón no contrasta.
+
+Riesgos: R-18 (clave pública por diseño). R-17 sigue abierto para la Fase 3. R-8 y R-16 no se tocan (Fase 4).

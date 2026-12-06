@@ -1,24 +1,30 @@
-import { SelectorPerfil } from "@/components/layout/SelectorPerfil";
+import { AvisoAccesoLocal } from "@/components/acceso/AvisoAccesoLocal";
+import { usePerfilActivo } from "@/lib/perfilActivo";
 
+/** Encabezado de las pantallas de trabajo: nombre, perfil activo de la demo y «Cerrar sesión». */
 export function Encabezado() {
+  const { datosPerfil, cerrarSesion } = usePerfilActivo();
   return (
-    <header className="border-b-4 border-carbon bg-oliva text-blanco">
+    <header className="sobre-oliva border-b-4 border-carbon bg-oliva text-blanco">
       <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-6">
-        <div className="flex flex-col gap-1">
-          <p className="font-titulo text-sm font-medium uppercase tracking-widest text-mostaza">
-            Cooperativa Comuna
-          </p>
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="font-titulo text-sm font-medium uppercase tracking-widest text-mostaza">Cooperativa Comuna</p>
           <h1 className="text-3xl font-bold sm:text-4xl">
             Agenda{" "}
-            <span className="underline decoration-mostaza decoration-4 underline-offset-4">
-              Comuna
-            </span>
+            <span className="underline decoration-mostaza decoration-4 underline-offset-4">Comuna</span>
           </h1>
-          <p className="max-w-prose text-papel">
-            Todas las organizaciones con las que trabajamos, en un mismo pizarrón.
-          </p>
+          <p className="max-w-prose text-papel">Todas las organizaciones con las que trabajamos, en un mismo pizarrón.</p>
         </div>
-        <SelectorPerfil />
+        <div className="flex min-w-0 flex-col gap-2 sm:items-end">
+          <p data-perfil-activo className="font-titulo">
+            <span className="text-sm text-papel">Entraste como </span>
+            <strong className="rounded-sm bg-mostaza px-2 py-0.5 font-bold text-carbon">{datosPerfil.nombre}</strong>
+          </p>
+          <button type="button" onClick={cerrarSesion} className="boton-secundario">
+            Cerrar sesión
+          </button>
+          <AvisoAccesoLocal className="max-w-xs text-xs text-papel sm:text-right" />
+        </div>
       </div>
     </header>
   );

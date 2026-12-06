@@ -2,7 +2,8 @@
  * Perfiles locales de DEMOSTRACIÓN. No son seguridad real:
  * cualquiera puede elegir cualquier perfil y los datos viven en el navegador.
  *
- * El selector irá en la entrada cuando se implemente el acceso.
+ * El perfil se elige en la pantalla de acceso (Fase 3.2) y solo cambia cerrando sesión y volviendo a entrar.
+ * Las descripciones son texto de interfaz: los permisos reales los aplica el motor (src/config/permisos.ts).
  * Perfil = conjunto de permisos. Actor sintético = identidad que firma comandos y decisiones.
  * Matriz de permisos en docs/modelo-de-datos.md.
  */
@@ -10,17 +11,17 @@ export const PERFILES = [
   {
     id: "operacion",
     nombre: "Operación",
-    descripcion: "Gestiona organizaciones, crea propuestas y solicita correcciones y el paso a Finalizado.",
+    descripcion: "Gestionás organizaciones, registrás contactos, cambiás etapas, creás propuestas y revisiones, y pedís correcciones, ajustes y cierres.",
   },
   {
     id: "revisor",
     nombre: "Revisor",
-    descripcion: "Registra decisiones comerciales, decide solicitudes y autoriza el paso a Finalizado.",
+    descripcion: "Consultás los registros, registrás decisiones comerciales y decidís solicitudes. Nunca aprobás una solicitud propia.",
   },
   {
     id: "auditor",
     nombre: "Auditor",
-    descripcion: "Consulta historial y conciliación. No modifica datos.",
+    descripcion: "Consultás registros, historial y conciliación. No hacés cambios en los datos.",
   },
 ] as const;
 
