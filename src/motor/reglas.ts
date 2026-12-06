@@ -1,10 +1,13 @@
 /**
  * Registro de reglas de negocio por tipo de comando.
  *
- * Fase 2.1: solo infraestructura. Todavía no hay reglas de negocio implementadas; un comando sin regla
- * se rechaza con «regla-incumplida». Las reglas reales se incorporarán, una por una, en fases posteriores.
- * Las pruebas inyectan reglas aisladas para validar la infraestructura.
+ * Fase 2.2: organizaciones (crear, editar, archivar).
+ * Los demás comandos todavía no tienen regla y se rechazan con «regla-incumplida»:
+ * cambiar etapa, registrar contacto, propuestas comerciales y solicitudes llegarán en fases posteriores.
  */
+import { REGLAS_ORGANIZACIONES } from "@/motor/reglasOrganizaciones";
 import type { RegistroReglas } from "@/motor/tipos";
 
-export const REGLAS: RegistroReglas = {};
+export const REGLAS: RegistroReglas = {
+  ...REGLAS_ORGANIZACIONES,
+};

@@ -197,7 +197,8 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
 | Archivo | Responsabilidad |
 |---|---|
 | `motor.ts` | `crearMotor({ adaptador, reloj, reglas, generarIdEvento })` → `ejecutar`, `estado`, `lectura`, `suscribir` |
-| `reglas.ts` | Registro de reglas por tipo de comando. **Vacío en esta fase**: un comando sin regla se rechaza con `regla-incumplida` |
+| `reglas.ts` | Registro de reglas por tipo de comando. Un comando sin regla se rechaza con `regla-incumplida` |
+| `reglasOrganizaciones.ts` | Reglas de crear, editar y archivar organizaciones (Fase 2.2) |
 | `tipos.ts` | Contexto de regla (solo lectura), efectos, resultados de regla y de ejecución |
 | `persistencia.ts` | Adaptador `leer` / `guardar`; el real usa `leerEstado` y `guardarEstado` (clave única) |
 | `reloj.ts` | Reloj inyectable; «hoy» en America/Montevideo e instantes en UTC |
@@ -224,6 +225,20 @@ Secuencia de `ejecutar`:
 | `no-disponible` | — | La copia guardada no es utilizable: el motor no ejecuta ni escribe |
 
 Sin clave guardada, el motor parte de un estado vacío **en memoria** y no escribe nada hasta el primer comando aplicado. La semilla llegará en su fase. El borrador y la conservación del id tras un fallo corresponden a la interfaz (sección 6.1, punto 3).
+
+### 6.3 Reglas de organizaciones (Fase 2.2)
+
+Solo Operación (`config/permisos.ts`). Revisor y Auditor reciben `sin-permiso` en el motor.
+
+| Comando | Antes de la regla (motor y estructura) | Regla | Resultado |
+|---|---|---|---|
+| `crear-organizacion` | Id nuevo; claves exactas **sin `etapa`**; nombre y rol no vacíos; tipo y área del catálogo; localidad `null` o texto; fecha real y no futura en America/Montevideo | Nombre libre (sin mayúsculas, tildes ni espacios sobrantes; archivadas incluidas) | Versión 1, **etapa Consulta**, `creadaEn` = instante del reloj, `archivadaEn: null` |
+| `editar-organizacion` | Registro existente; revisión esperada; al menos un campo, solo editables (nunca etapa, ids, versión, fechas de sistema ni archivo) y válidos | Nombre libre **excluyendo el propio registro** | Solo cambian los campos indicados; el evento guarda el estado anterior y el nuevo |
+| `archivar-organizacion` | Registro existente; revisión esperada; datos `{}` (la confirmación visual llegará con la interfaz) | No estar ya archivada | `archivadaEn` = instante; **sin borrado físico**; etapa, propuestas, solicitudes, referencias e historial intactos |
+
+- Un nombre repetido se rechaza con `regla-incumplida`. Un dato fuera de catálogo, vacío o con fecha futura se rechaza con `datos-invalidos`.
+- `organizacionesActivas` (`lib/consultas.ts`) excluye las archivadas de las consultas activas. No hay desarchivado: no está en el modelo.
+- La edición no toca propuestas comerciales, decisiones ni correcciones confirmadas: solo la organización, y su historial anterior queda intacto en los eventos.
 
 **D-3, verificado (Fase 1.4).** En la única operación que afecta a dos registros (`decidir-solicitud` aprobada), la validación exige que la `revisionEsperada` coincida con la versión de la solicitud **y** que el evento sobre la organización parta exactamente de `versionPartida` (prueba V1). Un historial con una aprobación sobre una organización que cambió después de la partida se rechaza. El motor, cuando exista, debe comprobar las dos versiones antes de aplicar.
 
@@ -313,7 +328,8 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 1.5 · R-2: motivo de la corrección en el evento (C1–C4) | 4 |
 | **Subtotal `storage.test.ts`** | **88** |
 | Fase 2.1 · Motor (`tests/motor.test.ts`): ejecución E1–E5, idempotencia I1–I7, rechazos R1m–R6m, persistencia P1m–P4m, adaptador real L1 | 23 |
-| **Total** | **111** |
+| Fase 2.2 · Organizaciones (`tests/organizaciones.test.ts`): O1–O26 | 26 |
+| **Total** | **137** |
 
 Fase 1.4: los datos de prueba compartidos añaden `motivo: null` a las decisiones de solicitud y a los datos de `decidir-solicitud`. H3f solo añade `motivo: null` a los datos que sustituye; comprueba lo mismo y espera el mismo error.
 
@@ -343,4 +359,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-1 | Formato v2: `crear-propuesta` y `decidir-solicitud` exigen claves nuevas, y las decisiones de solicitud exigen `motivo`, sin cambiar `schemaVersion`. No requiere migración porque la app nunca ha escrito una copia (no hay semilla ni pantallas que llamen a `guardarEstado`). Cualquier copia v2 o v1 anterior escrita a mano sin esas claves se rechazaría entera; no se reparan con valores inventados |
 | R-2 | **Resuelto (Fase 1.5).** El evento de ajuste o cierre conserva exactamente `Solicitud.motivo` |
 | R-3 | Idempotencia de los rechazos en uso tras recargar: implementada según la sección 6.1. El límite sigue **pendiente de validación frente al criterio de aceptación 10** |
+| R-5 | El modelo no prohíbe editar una organización archivada; la interfaz no la mostrará. Si debe prohibirse en el motor, requiere decisión |
+| R-6 | Una edición con los mismos valores genera un evento sin cambios reales. El modelo lo admite; rechazarla sería una regla nueva |
+| R-7 | El modelo admite `localidad: ""`; la interfaz debe enviar `null` cuando no haya localidad. Que `contactoRol` sea un rol y no un nombre personal no se puede comprobar automáticamente |
 | R-4 | D-10 (pestañas) pospuesta. El motor trabaja sobre su estado confirmado en memoria: si otra pestaña guarda entretanto, la siguiente escritura de esta pestaña la sustituiría sin detectarlo. La revisión esperada solo protege frente al estado que conoce cada pestaña |
