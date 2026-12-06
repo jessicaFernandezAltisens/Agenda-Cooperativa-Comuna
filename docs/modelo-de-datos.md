@@ -200,6 +200,7 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
 | `reglas.ts` | Registro de reglas por tipo de comando. Un comando sin regla se rechaza con `regla-incumplida` |
 | `reglasOrganizaciones.ts` | Reglas de crear, editar y archivar organizaciones (Fase 2.2) |
 | `reglasSeguimiento.ts` | Reglas de cambiar etapa y registrar contacto (Fase 2.3) |
+| `reglasPropuestas.ts` | Reglas de crear propuesta, crear revisión y registrar decisión comercial (Fase 2.4) |
 | `tipos.ts` | Contexto de regla (solo lectura), efectos, resultados de regla y de ejecución |
 | `persistencia.ts` | Adaptador `leer` / `guardar`; el real usa `leerEstado` y `guardarEstado` (clave única) |
 | `reloj.ts` | Reloj inyectable; «hoy» en America/Montevideo e instantes en UTC |
@@ -255,6 +256,28 @@ Solo Operación (`config/permisos.ts`). Revisor y Auditor reciben `sin-permiso` 
 - Fecha ausente: el modelo exige `fechaUltimoContacto` (real y no futura) en toda organización, así que ese caso no existe y no se representa.
 
 **Consultas** (`lib/consultas.ts`), siempre derivadas de los registros fuente, sin contadores guardados: `organizacionesActivas`, `organizacionesPorEtapa`, `conteoPorEtapa` (`ConteoPorEtapa`), `seguimientoActivas` (días y marca de cada activa), `organizacionesSinContacto` (de más a menos días) y `cantidadSinContacto`. Al consultarse sobre el nuevo estado confirmado, reflejan cada cambio en el acto. La conexión reactiva con las pantallas llegará en la Fase 3.
+
+### 6.5 Propuestas comerciales y revisiones (Fase 2.4)
+
+Se usa el agregado aprobado: la propuesta contiene sus revisiones y tiene una versión. No hay entidades nuevas.
+
+| Comando | Perfil | Regla | Resultado |
+|---|---|---|---|
+| `crear-propuesta` | Operación | La organización de `datos.organizacionId` existe (`datos-invalidos`) y está activa (`regla-incumplida`, R-5). El importe, `null` o centésimos enteros UYU, ya lo valida la estructura | Propuesta con `creadaPor` y la revisión 1 **pendiente**. La organización (etapa incluida) no cambia [B] |
+| `crear-revision-propuesta` | Operación | Organización activa. La revisión vigente debe estar **rechazada** [T, A-19] | Revisión n+1 pendiente, con `revisionAnteriorId` = la vigente. Las anteriores se copian intactas |
+| `registrar-decision-comercial` | Revisor (A-3) | La revisión existe en esa propuesta (`datos-invalidos`); está **pendiente** (`regla-incumplida`: una decisión es histórica); el decisor es distinto de su creador (`sin-permiso`); organización activa | Solo cambia la `decision` de esa revisión: estado, `registradaPor`, `registradaEn` y motivo opcional (A-21) |
+
+| Transición de una revisión | Comando | ¿Permitida? |
+|---|---|---|
+| (nueva) → pendiente | `crear-propuesta` (revisión 1) · `crear-revision-propuesta` (tras una rechazada) | Sí |
+| pendiente → aceptada / rechazada | `registrar-decision-comercial` | Sí, por un Revisor distinto del creador |
+| rechazada → aceptada | — | **Nunca** [B]: se crea una nueva revisión vinculada |
+| aceptada / rechazada → otra decisión | — | **Nunca**: la decisión es histórica |
+| aceptada → nueva revisión | — | No: solo una rechazada admite otra revisión |
+
+- Id de la revisión creada [T]: `cmd_<uuid>` → `rpc_<uuid>` (`idRevisionDe`). Es único, tiene el formato del modelo y es determinista en un reintento tras un fallo de persistencia. No hace falta ampliar el motor.
+- Una propuesta, pendiente o decidida, no tiene efectos sobre otros registros: la etapa de relación, el estado comercial y las solicitudes siguen separados [B].
+- Consultas (`lib/consultas.ts`): `propuestasDeOrganizacion` (también de archivadas, como antecedente), `revisionesDePropuesta`, `estadoPropuesta` (`EstadoPropuesta`: decisión de la revisión vigente), `decisionesHistoricas` (decisión e importe de cada revisión) y `historialDeRegistro` (eventos de un registro).
 
 **D-3, verificado (Fase 1.4).** En la única operación que afecta a dos registros (`decidir-solicitud` aprobada), la validación exige que la `revisionEsperada` coincida con la versión de la solicitud **y** que el evento sobre la organización parta exactamente de `versionPartida` (prueba V1). Un historial con una aprobación sobre una organización que cambió después de la partida se rechaza. El motor, cuando exista, debe comprobar las dos versiones antes de aplicar.
 
@@ -346,7 +369,10 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 2.1 · Motor (`tests/motor.test.ts`): ejecución E1–E5, idempotencia I1–I7, rechazos R1m–R6m, persistencia P1m–P4m, adaptador real L1 | 23 |
 | Fase 2.2 · Organizaciones (`tests/organizaciones.test.ts`): O1–O26 | 26 |
 | Fase 2.3 · Seguimiento (`tests/seguimiento.test.ts`): S1–S6, D1 (6 casos)–D6, C1–C3, Q1, G1–G5, F1 (caso de aceptación de la Federación) | 27 |
-| **Total** | **164** |
+| Fase 2.4 · Propuestas (`tests/propuestas.test.ts`): PC1–PC21 y AC (caso de aceptación) | 22 |
+| **Total** | **186** |
+
+Fase 2.4: O26 se adaptó de nuevo porque `crear-propuesta` ya tiene regla. Ahora comprueba `decidir-solicitud` y `crear-solicitud`, que siguen pendientes (Fase 2.5).
 
 Fase 2.3: O26 se adaptó porque `cambiar-etapa` y `registrar-contacto` ya tienen regla. Comprueba lo mismo (los comandos fuera de alcance siguen sin regla) con `crear-propuesta` y `crear-solicitud`.
 
@@ -379,6 +405,8 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-2 | **Resuelto (Fase 1.5).** El evento de ajuste o cierre conserva exactamente `Solicitud.motivo` |
 | R-3 | Idempotencia de los rechazos en uso tras recargar: implementada según la sección 6.1. El límite sigue **pendiente de validación frente al criterio de aceptación 10** |
 | R-5 | **Resuelto (Fase 2.3)**: el motor rechaza la edición, el cambio de etapa y el registro de contacto sobre organizaciones archivadas (sección 6.3) |
+| R-9 | Una propuesta pendiente de una organización archivada ya no puede decidirse (R-5 se extiende a las operaciones comerciales). Su antecedente sigue consultable. Si hiciera falta registrar la respuesta tras archivar, requiere decisión |
+| R-10 | Una propuesta aceptada es final: el modelo no prevé una nueva revisión ni la retirada. Cualquier cambio posterior requeriría ampliar el modelo |
 | R-8 | `registrar-contacto` lleva la fecha en el comando y debe ser «hoy». Si un fallo de persistencia se reintenta con el mismo id después de medianoche (Montevideo), el reintento se rechaza (`regla-incumplida`): la interfaz deberá emitir un comando nuevo con la fecha del día |
 | R-6 | Una edición con los mismos valores genera un evento sin cambios reales. El modelo lo admite; rechazarla sería una regla nueva |
 | R-7 | El modelo admite `localidad: ""`; la interfaz debe enviar `null` cuando no haya localidad. Que `contactoRol` sea un rol y no un nombre personal no se puede comprobar automáticamente |

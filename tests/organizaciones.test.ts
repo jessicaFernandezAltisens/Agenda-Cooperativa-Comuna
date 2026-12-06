@@ -296,17 +296,20 @@ describe("Fase 2.2 · Permisos, doble envío y persistencia", () => {
     expect(motor.estado()!.organizaciones.filter((o) => o.id === "org_nueva")).toHaveLength(1);
   });
 
-  // Fase 2.3: cambiar-etapa y registrar-contacto ya tienen regla; O26 comprueba ahora los comandos aún fuera de alcance.
-  it("O26. comandos fuera del alcance actual (propuestas y solicitudes) siguen sin regla", () => {
+  // Fase 2.3: cambiar-etapa y registrar-contacto ya tienen regla; Fase 2.4: crear-propuesta también.
+  // O26 comprueba ahora los comandos aún fuera de alcance: las solicitudes (Fase 2.5).
+  it("O26. comandos fuera del alcance actual (solicitudes) siguen sin regla", () => {
     const { motor, registro } = preparar();
     const base = { actor: "act_operacion", instante: INSTANTE, revisionEsperada: 0 };
     expect(
       motor.ejecutar({
         ...base,
         id: "cmd_o26a",
-        tipo: "crear-propuesta",
-        entidad: { tipo: "propuesta", id: "prp_nueva" },
-        datos: { organizacionId: "org_b", importe: null },
+        tipo: "decidir-solicitud",
+        actor: "act_revisor",
+        entidad: { tipo: "solicitud", id: "sol_a" },
+        revisionEsperada: 1,
+        datos: { decision: "rechazada", motivo: null },
       }),
     ).toMatchObject({ codigo: "regla-incumplida", detalle: expect.stringContaining("todavía no está disponible") });
     expect(

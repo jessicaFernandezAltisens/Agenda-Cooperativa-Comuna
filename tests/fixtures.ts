@@ -431,3 +431,58 @@ export function federacionLitoral(): Copia {
     antecedentesRechazados: [],
   };
 }
+
+/**
+ * Fase 2.4 · Caso de aceptación aislado: una organización activa con una propuesta comercial
+ * cuya revisión 1 fue RECHAZADA (con motivo e importe de $U 120.000) por el Revisor.
+ */
+export function propuestaRechazadaAislada(): Copia {
+  return {
+    schemaVersion: 2,
+    revision: 0,
+    organizaciones: [
+      {
+        id: "org_cooperativa_aislada",
+        version: 1,
+        nombre: "Cooperativa Aislada de Prueba (ejemplo)",
+        tipo: "cooperativa-primer-grado",
+        localidad: "Localidad Ficticia",
+        contactoRol: "Consejo Directivo",
+        areaTrabajo: "acompanamiento-gestion",
+        etapa: "propuesta-enviada",
+        fechaUltimoContacto: "2026-11-30",
+        creadaEn: T("2026-09-01"),
+        archivadaEn: null,
+      },
+    ],
+    propuestas: [
+      {
+        id: "prp_aislada",
+        version: 1,
+        organizacionId: "org_cooperativa_aislada",
+        creadaPor: "act_operacion",
+        creadaEn: T("2026-11-10"),
+        revisiones: [
+          {
+            id: "rpc_aislada_1",
+            numero: 1,
+            revisionAnteriorId: null,
+            importe: { moneda: "UYU", centesimos: 12000000 },
+            creadaPor: "act_operacion",
+            creadaEn: T("2026-11-10"),
+            decision: {
+              estado: "rechazada",
+              registradaPor: "act_revisor",
+              registradaEn: T("2026-11-20"),
+              motivo: "Excede el presupuesto anual de la organización",
+            },
+          },
+        ],
+      },
+    ],
+    solicitudes: [],
+    eventos: [],
+    comandosAplicados: [],
+    antecedentesRechazados: [],
+  };
+}
