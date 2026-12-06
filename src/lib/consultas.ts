@@ -13,6 +13,7 @@ import type { Organizacion, OrganizacionId } from "@/types/organizacion";
 import type { PersistenciaV2 } from "@/types/persistencia";
 import type { PropuestaComercial, PropuestaId, RevisionPropuestaComercial } from "@/types/propuesta";
 import type { Evento, RefEntidad } from "@/types/registro";
+import type { EstadoDecisionRevision, Solicitud, SolicitudId } from "@/types/solicitud";
 
 export function organizacionesActivas(estado: Readonly<PersistenciaV2>): readonly Organizacion[] {
   return estado.organizaciones.filter((o) => o.archivadaEn === null);
@@ -101,4 +102,44 @@ export function decisionesHistoricas(propuesta: PropuestaComercial): readonly De
 /** Eventos de un registro, en orden: su historial completo. */
 export function historialDeRegistro(estado: Readonly<PersistenciaV2>, ref: RefEntidad): readonly Evento[] {
   return estado.eventos.filter((e) => e.entidad.tipo === ref.tipo && e.entidad.id === ref.id);
+}
+
+// ── Solicitudes: correcciones, ajustes y cierres (Fase 2.5) ───────────────────
+// Incluyen las de organizaciones archivadas: sus antecedentes siguen disponibles.
+
+/** Solicitudes cuya partida es la organización indicada, en orden de creación. */
+export function solicitudesDeOrganizacion(estado: Readonly<PersistenciaV2>, organizacionId: OrganizacionId): readonly Solicitud[] {
+  return estado.solicitudes.filter((s) => s.partida.entidad.id === organizacionId);
+}
+
+export function solicitudesPorEstado(estado: Readonly<PersistenciaV2>, decision: EstadoDecisionRevision): readonly Solicitud[] {
+  return estado.solicitudes.filter((s) => s.decision.estado === decision);
+}
+
+export const solicitudesPendientes = (estado: Readonly<PersistenciaV2>) => solicitudesPorEstado(estado, "pendiente");
+export const solicitudesAprobadas = (estado: Readonly<PersistenciaV2>) => solicitudesPorEstado(estado, "aprobada");
+export const solicitudesRechazadas = (estado: Readonly<PersistenciaV2>) => solicitudesPorEstado(estado, "rechazada");
+
+/** Cierres confirmados: solicitudes de paso a Finalizado aprobadas. */
+export function cierresConfirmados(estado: Readonly<PersistenciaV2>): readonly Solicitud[] {
+  return solicitudesAprobadas(estado).filter((s) => s.cambios.tipo === "paso-a-finalizado");
+}
+
+/** Ajustes pendientes: correcciones pendientes sobre organizaciones que hoy están en Finalizado. */
+export function ajustesPendientes(estado: Readonly<PersistenciaV2>): readonly Solicitud[] {
+  const finalizadas = new Set(estado.organizaciones.filter((o) => o.etapa === "finalizado").map((o) => o.id));
+  return solicitudesPendientes(estado).filter((s) => s.cambios.tipo === "correccion" && finalizadas.has(s.partida.entidad.id));
+}
+
+/** Antecedentes de una solicitud: la solicitud y todos sus eventos (los suyos y el de su aplicación, si se aprobó). */
+export function antecedentesDeSolicitud(
+  estado: Readonly<PersistenciaV2>,
+  solicitudId: SolicitudId,
+): { readonly solicitud: Solicitud | undefined; readonly eventos: readonly Evento[] } {
+  return {
+    solicitud: estado.solicitudes.find((s) => s.id === solicitudId),
+    eventos: estado.eventos.filter(
+      (e) => (e.entidad.tipo === "solicitud" && e.entidad.id === solicitudId) || e.solicitudId === solicitudId,
+    ),
+  };
 }

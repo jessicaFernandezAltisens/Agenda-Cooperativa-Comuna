@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { organizacionesActivas } from "@/lib/consultas";
 import { validarV2 } from "@/lib/validacion";
 import { crearMotor, type Motor } from "@/motor/motor";
+import { REGLAS } from "@/motor/reglas";
 import { relojFijo, type Reloj } from "@/motor/reloj";
 import type { PersistenciaV2 } from "@/types/persistencia";
 import { adaptadorEnMemoria } from "./apoyoMotor";
@@ -296,10 +297,15 @@ describe("Fase 2.2 · Permisos, doble envío y persistencia", () => {
     expect(motor.estado()!.organizaciones.filter((o) => o.id === "org_nueva")).toHaveLength(1);
   });
 
-  // Fase 2.3: cambiar-etapa y registrar-contacto ya tienen regla; Fase 2.4: crear-propuesta también.
-  // O26 comprueba ahora los comandos aún fuera de alcance: las solicitudes (Fase 2.5).
-  it("O26. comandos fuera del alcance actual (solicitudes) siguen sin regla", () => {
-    const { motor, registro } = preparar();
+  // Fase 2.3 y 2.4: O26 se adaptó a medida que los comandos recibían regla.
+  // Fase 2.5: todos los comandos tienen regla, así que O26 verifica el mismo camino («comando sin regla»)
+  // con un registro de reglas de PRUEBA incompleto: las reglas reales sin las de solicitudes.
+  it("O26. con un registro de reglas incompleto, un comando sin regla se rechaza sin escribir", () => {
+    const { adaptador, registro } = adaptadorEnMemoria(copiaV2());
+    const { "crear-solicitud": _c, "decidir-solicitud": _d, ...incompleto } = REGLAS;
+    void _c;
+    void _d;
+    const motor = crearMotor({ adaptador, reloj: RELOJ, generarIdEvento, reglas: incompleto });
     const base = { actor: "act_operacion", instante: INSTANTE, revisionEsperada: 0 };
     expect(
       motor.ejecutar({

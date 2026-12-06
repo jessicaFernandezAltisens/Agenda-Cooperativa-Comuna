@@ -4,7 +4,7 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 2.4, propuestas comerciales, pendiente de aprobación.** Están hechas la estructura base, la identidad visual, el modelo de datos (tipos, persistencia y validación de copias), la infraestructura del motor, las reglas de organizaciones (crear, editar, archivar), el cambio de etapa, el registro de contacto, el cálculo de «Sin contacto» y las propuestas comerciales con sus revisiones y decisiones, con sus consultas. Todavía no hay reglas de solicitudes (correcciones y cierres), ni semilla, ni pantallas de gestión.
+**Estado: Fase 2.5, correcciones y cierres, pendiente de aprobación.** Están hechas la estructura base, la identidad visual, el modelo de datos (tipos, persistencia y validación de copias) y el motor de reglas completo: organizaciones (crear, editar, archivar), cambio de etapa, registro de contacto, cálculo de «Sin contacto», propuestas comerciales con sus revisiones y decisiones, y solicitudes de corrección, ajuste y cierre, con sus consultas. Todavía no hay semilla, migración ni pantallas de gestión.
 
 Stack: Vite + React 18 + TypeScript + Tailwind CSS 3.
 Datos: solo `localStorage`, en una única clave (`agenda-comuna:estado`). No hay backend ni servicios externos; las tipografías van empaquetadas con `@fontsource`.
@@ -50,13 +50,14 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     │   ├── storage.ts             # lectura clasificada y escritura protegida de la clave única
     │   ├── validacion.ts          # validación de integridad de copias v1/v2
     │   ├── seguimiento.ts         # días sin contacto y marca «Sin contacto» (calculados)
-    │   ├── consultas.ts           # consultas derivadas: activas, por etapa, contadores, «Sin contacto», propuestas
+    │   ├── consultas.ts           # consultas derivadas: activas, por etapa, contadores, «Sin contacto», propuestas, solicitudes
     │   └── perfilActivo.tsx       # perfil de demo elegido (en memoria)
     ├── motor/                     # motor de reglas y reglas de negocio implementadas
     │   ├── motor.ts · reglas.ts · tipos.ts
     │   ├── reglasOrganizaciones.ts      # crear, editar y archivar organizaciones
     │   ├── reglasSeguimiento.ts         # cambiar etapa y registrar contacto
     │   ├── reglasPropuestas.ts          # propuestas comerciales, revisiones y decisiones
+    │   ├── reglasSolicitudes.ts         # correcciones, ajustes y cierres
     │   └── persistencia.ts · reloj.ts   # adaptador inyectable y reloj inyectable
     ├── types/                     # modelo de datos
     │   ├── comun.ts · organizacion.ts

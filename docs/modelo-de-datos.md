@@ -201,6 +201,7 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
 | `reglasOrganizaciones.ts` | Reglas de crear, editar y archivar organizaciones (Fase 2.2) |
 | `reglasSeguimiento.ts` | Reglas de cambiar etapa y registrar contacto (Fase 2.3) |
 | `reglasPropuestas.ts` | Reglas de crear propuesta, crear revisión y registrar decisión comercial (Fase 2.4) |
+| `reglasSolicitudes.ts` | Reglas de crear y decidir solicitudes: correcciones, ajustes y cierres (Fase 2.5) |
 | `tipos.ts` | Contexto de regla (solo lectura), efectos, resultados de regla y de ejecución |
 | `persistencia.ts` | Adaptador `leer` / `guardar`; el real usa `leerEstado` y `guardarEstado` (clave única) |
 | `reloj.ts` | Reloj inyectable; «hoy» en America/Montevideo e instantes en UTC |
@@ -279,6 +280,30 @@ Se usa el agregado aprobado: la propuesta contiene sus revisiones y tiene una ve
 - Una propuesta, pendiente o decidida, no tiene efectos sobre otros registros: la etapa de relación, el estado comercial y las solicitudes siguen separados [B].
 - Consultas (`lib/consultas.ts`): `propuestasDeOrganizacion` (también de archivadas, como antecedente), `revisionesDePropuesta`, `estadoPropuesta` (`EstadoPropuesta`: decisión de la revisión vigente), `decisionesHistoricas` (decisión e importe de cada revisión) y `historialDeRegistro` (eventos de un registro).
 
+### 6.6 Solicitudes: correcciones, ajustes y cierres (Fase 2.5)
+
+Se usan la entidad `Solicitud` y sus dos tipos aprobados. No hay entidad de cierre: un cierre es una solicitud `paso-a-finalizado` (A-4).
+
+| Comando | Perfil | Regla | Resultado |
+|---|---|---|---|
+| `crear-solicitud` | Operación | La organización de partida existe (`datos-invalidos`) y no está archivada (R-5). `versionPartida` = versión vigente (`conflicto-version`). Corrección: solo campos editables y válidos (estructura), nombre libre excluyendo la propia organización y fecha no futura. Cierre: la organización no está ya en Finalizado | Solicitud **pendiente** con partida, cambios, motivo, `creadaPor` y `creadaEn`. **La organización no cambia** |
+| `decidir-solicitud` rechazada | Revisor ≠ creador | Solicitud pendiente | Solo cambia la `decision` (con su motivo opcional). Sin efectos sobre la organización |
+| `decidir-solicitud` aprobada | Revisor ≠ creador | Solicitud pendiente. Organización activa. **Versión vigente = `versionPartida`** (si cambió: `conflicto-version`, sin aplicar nada). **Se repiten todas las comprobaciones** de los cambios sobre el estado actual | **Una sola operación**: evento sobre la solicitud y evento sobre la organización, con estado anterior y nuevo, `solicitudId` y el **motivo de la solicitud** (R-2). Corrección o ajuste: solo los campos pedidos. Cierre: `etapa` → Finalizado |
+
+| Transición de una solicitud | ¿Permitida? |
+|---|---|
+| (nueva) → pendiente | Sí, la crea Operación |
+| pendiente → aprobada | Sí, la decide un Revisor distinto del creador. Se aplica en la misma operación |
+| pendiente → rechazada | Sí, la decide un Revisor distinto del creador. Sin efectos |
+| rechazada → aprobada | **Nunca** [B]: se crea una solicitud nueva |
+| aprobada / rechazada → otra decisión | **Nunca**: la decisión es histórica |
+
+- **Ajuste** [I, A-4]: una corrección sobre una organización en Finalizado. Pendiente, no la modifica; aprobada, la organización sigue en Finalizado.
+- **Archivo lógico** [T, Fase 2.5]: no se crean solicitudes sobre una organización archivada. Si una solicitud estaba pendiente al archivarla, se conserva con su historial y **no puede aprobarse** (la aprobación eludiría el archivo), pero **sí rechazarse**, porque eso no modifica la organización y la deja resuelta.
+- Si falla la regla, la validación o el guardado, no queda una aprobación ni una corrección a medias: el motor confirma todo o nada.
+- Consultas (`lib/consultas.ts`): `solicitudesDeOrganizacion` (también de archivadas), `solicitudesPorEstado` y sus variantes `solicitudesPendientes`, `solicitudesAprobadas` y `solicitudesRechazadas`, `cierresConfirmados`, `ajustesPendientes` (correcciones pendientes sobre organizaciones en Finalizado) y `antecedentesDeSolicitud` (la solicitud y todos sus eventos, incluido el de aplicación).
+- Todos los tipos de comando del modelo tienen ya su regla (prueba SL23).
+
 **D-3, verificado (Fase 1.4).** En la única operación que afecta a dos registros (`decidir-solicitud` aprobada), la validación exige que la `revisionEsperada` coincida con la versión de la solicitud **y** que el evento sobre la organización parta exactamente de `versionPartida` (prueba V1). Un historial con una aprobación sobre una organización que cambió después de la partida se rechaza. El motor, cuando exista, debe comprobar las dos versiones antes de aplicar.
 
 ## 7. Semilla (plan aprobado, sin generar) [B] / [I]
@@ -334,9 +359,10 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Registrar la decisión comercial | ❌ | ✅ [T] | ❌ |
 | Solicitar una corrección o el paso a Finalizado | ✅ [T] / [TP] | ❌ | ❌ |
 | Decidir solicitudes (nunca las propias) | ❌ | ✅ [B] | ❌ |
-| Consultar historial y conciliación | ❌ | ❌ | ✅ [B] |
+| Consultar registros, propuestas, solicitudes e historial | ✅ | ✅ | ✅ [B] |
+| Consultar conciliación | ❌ | ❌ | ✅ [B] |
 
-[T] Mínimo privilegio. El selector de perfil está ahora en el encabezado y pasará a la entrada cuando se implemente el acceso.
+[T] Mínimo privilegio. Las escrituras se controlan en el motor (`config/permisos.ts` y la regla creador ≠ decisor). Las consultas son funciones de lectura sin efectos: qué ve cada perfil lo decidirá la interfaz (A-18). Los perfiles son locales de demostración, **no son autenticación ni seguridad real**. El selector de perfil está ahora en el encabezado y pasará a la entrada cuando se implemente el acceso.
 
 ## 9. Conciliación y exportación [B]
 
@@ -370,9 +396,12 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 2.2 · Organizaciones (`tests/organizaciones.test.ts`): O1–O26 | 26 |
 | Fase 2.3 · Seguimiento (`tests/seguimiento.test.ts`): S1–S6, D1 (6 casos)–D6, C1–C3, Q1, G1–G5, F1 (caso de aceptación de la Federación) | 27 |
 | Fase 2.4 · Propuestas (`tests/propuestas.test.ts`): PC1–PC21 y AC (caso de aceptación) | 22 |
-| **Total** | **186** |
+| Fase 2.5 · Solicitudes (`tests/solicitudes.test.ts`): SL1–SL23 y casos de aceptación A–E | 28 |
+| **Total** | **214** |
 
 Fase 2.4: O26 se adaptó de nuevo porque `crear-propuesta` ya tiene regla. Ahora comprueba `decidir-solicitud` y `crear-solicitud`, que siguen pendientes (Fase 2.5).
+
+Fase 2.5: todos los comandos tienen regla. O26 conserva su cobertura («un comando sin regla se rechaza sin escribir») con un registro de reglas de prueba incompleto: las reglas reales sin las de solicitudes.
 
 Fase 2.3: O26 se adaptó porque `cambiar-etapa` y `registrar-contacto` ya tienen regla. Comprueba lo mismo (los comandos fuera de alcance siguen sin regla) con `crear-propuesta` y `crear-solicitud`.
 
@@ -405,7 +434,8 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-2 | **Resuelto (Fase 1.5).** El evento de ajuste o cierre conserva exactamente `Solicitud.motivo` |
 | R-3 | Idempotencia de los rechazos en uso tras recargar: implementada según la sección 6.1. El límite sigue **pendiente de validación frente al criterio de aceptación 10** |
 | R-5 | **Resuelto (Fase 2.3)**: el motor rechaza la edición, el cambio de etapa y el registro de contacto sobre organizaciones archivadas (sección 6.3) |
-| R-9 | Una propuesta pendiente de una organización archivada ya no puede decidirse (R-5 se extiende a las operaciones comerciales). Su antecedente sigue consultable. Si hiciera falta registrar la respuesta tras archivar, requiere decisión |
+| R-9 | Una propuesta pendiente de una organización archivada ya no puede decidirse (R-5 se extiende a las operaciones comerciales). Su antecedente sigue consultable. Si hiciera falta registrar la respuesta tras archivar, requiere decisión. (Las solicitudes, en cambio, sí pueden rechazarse: sección 6.6) |
+| R-11 | Una solicitud pendiente queda obsoleta en cuanto la organización cambia (por ejemplo, al registrar contacto), y aprobarla devuelve `conflicto-version`. El Revisor debe rechazarla y Operación crear otra. El modelo no prevé retirar una solicitud propia |
 | R-10 | Una propuesta aceptada es final: el modelo no prevé una nueva revisión ni la retirada. Cualquier cambio posterior requeriría ampliar el modelo |
 | R-8 | `registrar-contacto` lleva la fecha en el comando y debe ser «hoy». Si un fallo de persistencia se reintenta con el mismo id después de medianoche (Montevideo), el reintento se rechaza (`regla-incumplida`): la interfaz deberá emitir un comando nuevo con la fecha del día |
 | R-6 | Una edición con los mismos valores genera un evento sin cambios reales. El modelo lo admite; rechazarla sería una regla nueva |
