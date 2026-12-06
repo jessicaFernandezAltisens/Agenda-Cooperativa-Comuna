@@ -34,6 +34,11 @@ export interface DecisionRevision {
   /** Actor con perfil Revisor y distinto de `creadaPor`. */
   readonly decisor: ActorId | null;
   readonly decididaEn: Instante | null;
+  /**
+   * Motivo de la DECISIÓN (p. ej. por qué se rechaza). Opcional: null si no se indicó; siempre null
+   * mientras está pendiente. Distinto de `Solicitud.motivo`, que es el motivo de los cambios solicitados.
+   */
+  readonly motivo: string | null;
 }
 
 export interface Solicitud {

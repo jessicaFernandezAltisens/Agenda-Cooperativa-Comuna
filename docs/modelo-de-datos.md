@@ -1,10 +1,26 @@
 # Modelo de datos — Agenda Comuna
 
-Estado: **Fase 2.7, protección de integridad histórica, pendiente de validación**. Solo tipos, persistencia y su validación; no hay motor de reglas, semilla ni pantallas nuevas.
+Estado: **Fase 1.4, modelo consolidado, pendiente de aprobación**. Solo tipos, persistencia y su validación; no hay motor de reglas, semilla ni pantallas nuevas.
 
 - **[B] Briefing**: requisito literal del briefing o del encargo.
+- **[I] Interpretación de negocio aprobada** (Fase 1.4) para esta demo, donde el encargo admitía más de una lectura.
 - **[T] Decisión técnica**: indicada en las instrucciones de diseño.
 - **[TP] Decisión técnica provisional**: revisable cuando se confirme el alcance.
+
+## 0. Decisiones definitivas (Fase 1.4)
+
+| # | Decisión | Origen |
+|---|---|---|
+| A-1 | La persona usuaria elige la etapa. Las etapas distintas de Finalizado se cambian con `cambiar-etapa`; para elegir Finalizado se crea una solicitud `paso-a-finalizado`, que decide un Revisor distinto del creador | [B] etapa elegida por la persona usuaria y cierres decididos por el Revisor · [I] forma de combinarlos |
+| A-2 | Desde Finalizado se puede pasar a cualquier etapa con `cambiar-etapa`, incluida En pausa | [B] En pausa desde cualquier etapa · [I] resto de salidas |
+| A-3 | La decisión comercial (respuesta del cliente) la registra el Revisor, nunca el creador de la revisión | [B] creador ≠ decisor · [I] perfil que registra |
+| A-4 | **Cierre** = solicitud `paso-a-finalizado` aprobada. **Ajuste** = solicitud `correccion` sobre una organización cerrada. Sin tipos ni módulos nuevos | [I] |
+| A-5 | Las dos propuestas sobre registros existentes de la semilla son solicitudes: el ajuste pendiente y una corrección rechazada (sección 7) | [B] recuentos · [I] tipo |
+| A-8 | Los registros sintéticos que el catálogo no detalla se completan de forma coherente, sin pedir materiales al cliente (sección 7) | [B] |
+| A-10 | El estado base no tiene comandos de creación (versión 1, sin eventos); los comandos históricos solo explican antecedentes y no se vuelven a ejecutar al cargar | [B] antecedentes · [I] estado base |
+| A-21 | Hay **tres motivos distintos** (sección 3): el de los cambios solicitados (obligatorio), el de la decisión de la solicitud (opcional) y el del evento de ajuste (obligatorio, el de la corrección). El motivo de rechazo comercial sigue siendo opcional | [B] conservar los motivos · [I] obligatoriedad |
+
+Decisiones técnicas: se mantienen D-1 (clave), D-2 (prefijos actuales), D-3 (revisión esperada = versión del registro; ver sección 6), D-4 (centésimos), D-5 (zona horaria), D-9 (los rechazos en uso no se persisten) y D-11 (estructura actual). Se descartan D-6 (las revisiones siguen dentro de la propuesta), D-7 (se mantiene `antecedentesRechazados`) y D-8 (sin huella persistida; sección 6). Se pospone D-10 (sincronización entre pestañas; no es obligatoria). D-12: semilla de la sección 7.
 
 Los perfiles son de demostración y **no son seguridad real**.
 
@@ -30,7 +46,7 @@ Los perfiles son de demostración y **no son seguridad real**.
 | `tipo`, `areaTrabajo` | Del catálogo; una sola área | [B] / [T] |
 | `localidad` | **Opcional** (`null` = sin localidad) | [B] |
 | `contactoRol` | Un contacto por rol, sin nombres personales | [B] |
-| `etapa` | Manual; al crear, Consulta. **Finalizado solo mediante solicitud autorizada** | [B] / [TP] |
+| `etapa` | Manual; al crear, Consulta. **Finalizado solo mediante solicitud autorizada** (A-1); desde Finalizado, cualquier etapa (A-2) | [B] / [I] |
 | `fechaUltimoContacto` | Al crear, hoy. Editable, nunca futura | [T] |
 | `archivadaEn` | Archiva Operación con confirmación; sin desarchivado ni borrado físico | [T] |
 
@@ -40,15 +56,19 @@ Campos editables, tanto por edición ordinaria como por corrección (`CampoEdita
 
 | | Propuesta comercial | Solicitud |
 |---|---|---|
-| Para qué | Oferta a una organización [B] | `correccion` de un antecedente [B] o `paso-a-finalizado` [TP] |
+| Para qué | Oferta a una organización [B] | `correccion` de un antecedente [B] (ajuste si la organización está cerrada [I]) o `paso-a-finalizado` = cierre [I] |
 | Crea | Operación [T] | Operación [T] |
-| Decide | Revisor registra la decisión comercial [T] | Revisor aprueba o rechaza [T] |
-| Decisión | Pendiente → aceptada / rechazada, con **motivo** opcional conservado [B] | Pendiente → aprobada / rechazada [T] |
+| Decide | Revisor registra la decisión comercial [I] | Revisor aprueba o rechaza [B] |
+| Decisión | Pendiente → aceptada / rechazada, con **motivo** opcional conservado [B] | Pendiente → aprobada / rechazada, con **motivo de la decisión** opcional conservado (`string \| null`; `null` mientras está pendiente) [B] / [I] |
 | Al aprobar | No cambia la etapa [T] | Evento vinculado (`solicitudId` + `motivo`): ajuste o cambio a Finalizado [B] |
 | Contenido | Revisiones enlazadas; importe opcional en centésimos de $U [B] | `partida` (organización + `versionPartida`) y `cambios` **explícitos** [B] |
 
 - Las solicitudes solo admiten `{ tipo: "correccion", campos: CambiosOrganizacion }` o `{ tipo: "paso-a-finalizado" }`. No hay cambios genéricos [B].
 - Las decisiones, los motivos y los importes históricos son inmutables y no se pueden corregir [B].
+- **No confundir los motivos** [B] / [I]:
+  - `Solicitud.motivo`: por qué se piden los cambios. Obligatorio y nunca cambia.
+  - `Solicitud.decision.motivo`: por qué se decide así (p. ej. el motivo del rechazo). Opcional.
+  - `Evento.motivo` del ajuste o cierre aplicado: el motivo de la corrección, es decir, `Solicitud.motivo`. Hoy la validación exige que no esté vacío; la igualdad con `Solicitud.motivo` queda pendiente (sección 11, R-2).
 - Solo una revisión rechazada admite una nueva revisión vinculada [T].
 - Creador y decisor son siempre actores sintéticos distintos [B].
 - No hay retirada de propuestas ni un módulo de cierres [B].
@@ -91,9 +111,9 @@ Una sola infracción invalida la copia **entera**: no se escribe nada ni se sust
 | Catálogos | Etapa, tipo, área, actor, estados de decisión, tipo de solicitud, tipo de comando, código de rechazo y moneda `UYU` |
 | Fechas | Fechas de calendario reales (sin 30 de febrero), instantes ISO en UTC y último contacto nunca posterior a «hoy» en America/Montevideo |
 | Unicidad | Ids únicos en toda la copia; nombres únicos sin distinguir mayúsculas ni tildes, archivadas incluidas |
-| Referencias | Existencia **y tipo**: propuesta → organización, partida → organización, comando → registro objetivo, evento → comando aplicado, registro y solicitud |
+| Referencias | Existencia **y tipo**: propuesta → organización, partida → organización, comando → registro objetivo, `crear-propuesta` → organización de sus datos, evento → comando aplicado, registro y solicitud |
 | Propuestas | Al menos una revisión; números 1…N encadenados; solo la última puede no estar rechazada; decisión completa y coherente con su estado; registra un Revisor distinto del creador; importe en centésimos enteros ≥ 0 |
-| Solicitudes | Cambios solo en campos autorizados; versión de partida ≤ versión actual; decide un Revisor distinto del creador |
+| Solicitudes | Cambios solo en campos autorizados; versión de partida ≤ versión actual; decide un Revisor distinto del creador; motivo de la decisión `null` si está pendiente, y `null` o texto no vacío si está decidida |
 | Comandos aplicados | Comando completo; **perfil autorizado** para su tipo (`config/permisos.ts`); registro objetivo del tipo correcto; **datos admitidos** por su tipo (sección 4.2); al menos un evento; revisiones consecutivas que terminan en la revisión global |
 | Antecedentes rechazados | Solo forma básica: id único, tipo y actor de catálogo, referencia bien formada, código de rechazo, `sintetico: true` y sin eventos. **Pueden documentar una operación inválida** (perfil no autorizado, datos nulos, registro inexistente) sin invalidar la copia |
 | Eventos | Campos completos; incluidos en los `eventoIds` de su comando; mismo actor y su perfil; `versionNueva = versionAnterior + 1`; estados anterior y nuevo con su id y versión; misma revisión global que su comando; si tienen solicitud, debe estar aprobada y llevar motivo; versiones encadenadas por registro hasta la versión actual |
@@ -117,11 +137,11 @@ Claves exactas; no se admiten datos nulos ni incompletos cuando el comando requi
 | `cambiar-etapa` | Operación | organización | `{ etapa }`: del catálogo y **nunca** `finalizado` | `etapa` |
 | `registrar-contacto` | Operación | organización | `{ fecha }`: real, no futura | `fechaUltimoContacto` |
 | `archivar-organizacion` | Operación | organización | `{}`: la confirmación ocurre en la interfaz | `archivadaEn` |
-| `crear-propuesta` | Operación | propuesta (revisión esperada 0) | `{ importe }`: `ImporteUYU` o `null` | Crea con la revisión 1 pendiente |
+| `crear-propuesta` | Operación | propuesta (revisión esperada 0) | `{ organizacionId, importe }`: organización existente, igual a la de la propuesta creada; `ImporteUYU` o `null` | Crea con la revisión 1 pendiente |
 | `crear-revision-propuesta` | Operación | propuesta | `{ importe }` | Añade una revisión; las anteriores quedan intactas |
 | `registrar-decision-comercial` | Revisor | propuesta | `{ revisionId, estado: aceptada/rechazada, motivo }` | Solo la `decision` de esa revisión, que estaba pendiente |
 | `crear-solicitud` | Operación | solicitud (revisión esperada 0) | `{ partida, cambios, motivo }` | Crea pendiente |
-| `decidir-solicitud` | Revisor (≠ creador) | solicitud | `{ decision: aprobada/rechazada }` | Solicitud: solo `decision`. Si se aprueba, en la organización: solo los campos de la corrección, o `etapa` → Finalizado |
+| `decidir-solicitud` | Revisor (≠ creador) | solicitud | `{ decision: aprobada/rechazada, motivo }`: motivo de la decisión, `string` o `null`, igual al registrado | Solicitud: solo `decision`. Si se aprueba, en la organización: solo los campos de la corrección, o `etapa` → Finalizado |
 
 **Reservado para su fase** [B]: la comparación completa entre el estado guardado y el reconstruido a partir de los eventos (conciliación), la migración v1 → v2 (`revision: 1`, `eventos`, `comandosAplicados` y `antecedentesRechazados` vacíos, mismos ids y cantidades, validación completa antes de reemplazar) y restauración.
 
@@ -150,16 +170,52 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
 
 [T] «Mismos datos» significa mismo tipo, entidad, actor, revisión esperada y datos; el instante no cuenta. [T] Los ids de `antecedentesRechazados` quedan reservados: si llega el mismo id con los mismos datos, se devuelve el rechazo registrado; si llegan datos distintos, `id-reutilizado`.
 
-## 7. Semilla (estructura prevista, sin generar) [B]
+**D-8, verificado (Fase 1.4).** Cada `ComandoAplicado` persiste el comando completo (id, tipo, entidad, actor, revisión esperada y datos), sus `eventoIds` y su `revision`, y los eventos también se persisten. Después de recargar, el motor puede comparar un comando repetido campo a campo y reconstruir el resultado original sin guardar ninguna huella. Límite: los rechazos producidos durante el uso no se persisten (D-9), así que tras recargar un reintento se vuelve a evaluar (sección 11, R-3).
 
-| Requisito | Estructura |
+**D-3, verificado (Fase 1.4).** En la única operación que afecta a dos registros (`decidir-solicitud` aprobada), la validación exige que la `revisionEsperada` coincida con la versión de la solicitud **y** que el evento sobre la organización parta exactamente de `versionPartida` (prueba V1). Un historial con una aprobación sobre una organización que cambió después de la partida se rechaza. El motor, cuando exista, debe comprobar las dos versiones antes de aplicar.
+
+## 7. Semilla (plan aprobado, sin generar) [B] / [I]
+
+Se genera **una sola vez**: cuando la clave no existe. Se guarda como una instantánea v2 completa y **los comandos históricos no se vuelven a ejecutar al cargar**.
+
+### 7.1 Estado base (anterior a los antecedentes; revisión 0)
+
+No se persiste por separado: es el `estadoAnterior` del primer evento de cada registro, o el propio registro si no tiene eventos.
+
+- **10 organizaciones del catálogo**, versión 1, con tipo, localidad, área y etapa del catálogo. **Excepción:** la organización 7 parte de **Trabajo en curso** (dato sintético completado [I]) y el cierre la deja en Finalizado.
+- **3 propuestas comerciales**, versión 1, con la revisión 1 pendiente creada por Operación e importes del catálogo:
+  - organización 1: $U 85.000;
+  - organización 2: $U 140.000;
+  - organización 10: $U 60.000.
+
+### 7.2 Antecedentes
+
+| Rev. | Comando | Actor | Revisión esperada | Eventos (versión) | Resultado |
+|---|---|---|---|---|---|
+| 1 | `crear-solicitud` S1 `paso-a-finalizado`, organización 7, `versionPartida` 1, con motivo de los cambios | Operación | 0 | S1 0→1 | Solicitud de cierre pendiente |
+| 2 | `decidir-solicitud` S1 aprobada, motivo de la decisión `null` | Revisor | 1 | S1 1→2 · organización 7 1→2 (Trabajo en curso → Finalizado), con `solicitudId` S1 y el motivo de S1 | **Cierre** |
+| 3 | `crear-solicitud` S2 `correccion` (`contactoRol`), organización 7, `versionPartida` 2, con motivo de los cambios | Operación | 0 | S2 0→1 | **Ajuste pendiente, sin aplicar** |
+| 4 | `crear-solicitud` S3 `correccion`, organización 4, `versionPartida` 1, con motivo de los cambios | Operación | 0 | S3 0→1 | Pendiente |
+| 5 | `decidir-solicitud` S3 rechazada, con motivo de la decisión | Revisor | 1 | S3 1→2 | **Rechazada**; la organización 4 no cambia |
+| — | `cambiar-etapa` de la organización 3 a Finalizado | Operación | 1 | Ninguno | `antecedentesRechazados`, `regla-incumplida` |
+
+### 7.3 Instantánea final que se guarda en `localStorage`
+
+| Elemento | Contenido |
 |---|---|
-| 6 comandos con ids distintos | 5 en `comandosAplicados` + 1 en `antecedentesRechazados` |
-| 5 aplicados con revisiones consecutivas | `revision` 1…5 con sus eventos; explican el estado inicial y la idempotencia impide volver a ejecutarlos |
-| 1 rechazado | `antecedentesRechazados`: sin evento de dominio y sin incrementar `revision` |
-| 2 solicitudes de corrección, una pendiente y otra rechazada | `Solicitud` con `tipo: "correccion"`, decididas por un actor distinto del creador |
-| Prueba comercial aislada | Una propuesta con revisión 1 rechazada (con motivo) y revisión 2 vinculada |
-| Cierre + ajuste no aplicado (si los cierres entran en el alcance) | [TP] Solicitud `paso-a-finalizado` autorizada + la corrección pendiente anterior |
+| `revision` | 5 |
+| Organizaciones | 10, con la etapa del catálogo. La 7 en Finalizado (versión 2); las demás en versión 1 |
+| Propuestas comerciales | 3 pendientes, importes intactos |
+| Solicitudes | S1 aprobada · S2 pendiente · S3 rechazada |
+| Comandos aplicados · eventos · antecedentes rechazados | 5 · 6 · 1 |
+| Coherencia | Seis ids distintos; dos actores (Operación crea y Revisor decide); referencias existentes; ningún importe ni valor confirmado alterado |
+
+### 7.4 Fechas [B] / [I]
+
+- Se calculan **solo al generar la semilla**, respecto a «hoy» en ese momento, y se guardan como fechas absolutas. **Nunca** se recalculan ni se reinician al recargar.
+- Último contacto (días antes de la generación): organización 1: 20 · 2: 18 · 3: 5 · 4: 12 · 5: 35 · 6: 8 · 7: 45 · 8: 90 · 9: 60 · 10: 3.
+- En la primera carga, «Sin contacto» muestra **las organizaciones 1, 2 y 5**. Después, la marca evoluciona con el calendario real y las fechas guardadas.
+- Instantes de los antecedentes (días antes de la generación): 1: 40 · 2: 38 · 3: 30 · 4: 10 · 5: 6 · antecedente rechazado: 4. Todos son posteriores a la creación de su registro y anteriores a la generación.
 
 ## 8. Permisos
 
@@ -197,7 +253,13 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
 | Integridad histórica, Fase 2.6 (H1–H6, R1–R2) | 22 |
 | Protección de integridad histórica, Fase 2.7 (P0–P4) | 5 |
 | Utilidades (nombres, fechas, zona horaria) | 3 |
-| **Total** | **68** |
+| **Subtotal original** | **68** |
+| Fase 1.4 · Organización en `crear-propuesta` (F1–F6) | 6 |
+| Fase 1.4 · Motivo de la decisión de una solicitud (M1–M9) | 9 |
+| Fase 1.4 · Verificación D-3 (V1) | 1 |
+| **Total** | **84** |
+
+Fase 1.4: los datos de prueba compartidos añaden `motivo: null` a las decisiones de solicitud y a los datos de `decidir-solicitud`. H3f solo añade `motivo: null` a los datos que sustituye; comprueba lo mismo y espera el mismo error.
 
 P1–P4 se escribieron antes de la corrección y fallaban con el validador de la Fase 2.6 (las cuatro copias se aceptaban como válidas).
 
@@ -215,8 +277,14 @@ npm ci && npm run build && npm test
 
 | # | Pregunta |
 |---|---|
-| P-3 | Confirmar si los **cierres** equivalen al paso a Finalizado autorizado [TP]. De ello depende la entrada «cierre» de la semilla |
 | P-6 | **Columnas del CSV**: provisionalmente id, etapa y campos editables [TP]. ¿Hay que añadir la marca «Sin contacto», el tipo legible u otros? |
 | P-7 | **Filtros**: el CSV sigue el filtro vigente, pero los filtros todavía no están definidos (llegarán con las pantallas) |
 
-Quedan resueltos con esta revisión: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de corrección), P-4 (localidad opcional) y P-5 (exportación en CSV). De los 21 puntos, siguen abiertos el 19 (P-3) y parte del 20 (P-6, P-7).
+Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de corrección), P-3 (cierre = paso a Finalizado autorizado; A-4, Fase 1.4), P-4 (localidad opcional) y P-5 (exportación en CSV).
+
+| Riesgo | Descripción |
+|---|---|
+| R-1 | Formato v2: `crear-propuesta` y `decidir-solicitud` exigen claves nuevas, y las decisiones de solicitud exigen `motivo`, sin cambiar `schemaVersion`. No requiere migración porque la app nunca ha escrito una copia (no hay semilla ni pantallas que llamen a `guardarEstado`). Cualquier copia v2 o v1 anterior escrita a mano sin esas claves se rechazaría entera; no se reparan con valores inventados |
+| R-2 | La validación exige que el `motivo` del evento de ajuste no esté vacío, pero no que sea igual a `Solicitud.motivo`. El motor y la semilla deben usar `Solicitud.motivo`; reforzar la validación requiere aprobación |
+| R-3 | Idempotencia de los rechazos: como no se persisten (D-9), tras recargar un reintento con el mismo id se vuelve a evaluar y puede dar otro resultado. No hay doble efecto |
+| R-4 | D-10 (pestañas) pospuesta: dos pestañas pueden trabajar con datos distintos hasta que la revisión esperada provoque el conflicto |

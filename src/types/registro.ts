@@ -57,7 +57,8 @@ export interface DatosPorComando {
   "registrar-contacto": { readonly fecha: Fecha };
   /** Sin datos: la confirmación ocurre en la interfaz. */
   "archivar-organizacion": Record<string, never>;
-  "crear-propuesta": { readonly importe: ImporteUYU | null };
+  /** La organización queda registrada en el comando y debe coincidir con la de la propuesta creada. */
+  "crear-propuesta": { readonly organizacionId: OrganizacionId; readonly importe: ImporteUYU | null };
   "crear-revision-propuesta": { readonly importe: ImporteUYU | null };
   "registrar-decision-comercial": {
     readonly revisionId: RevisionPropuestaId;
@@ -69,7 +70,8 @@ export interface DatosPorComando {
     readonly cambios: CambiosSolicitados;
     readonly motivo: string;
   };
-  "decidir-solicitud": { readonly decision: "aprobada" | "rechazada" };
+  /** `motivo`: motivo de la DECISIÓN, opcional. No sustituye al motivo de los cambios de la solicitud. */
+  "decidir-solicitud": { readonly decision: "aprobada" | "rechazada"; readonly motivo: string | null };
 }
 
 export interface Comando<T extends TipoComando = TipoComando> {

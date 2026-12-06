@@ -98,7 +98,7 @@ export function copiaV2(): Copia {
         motivo: "Localidad mal cargada",
         creadaPor: "act_operacion",
         creadaEn: T("2026-11-02"),
-        decision: { estado: "pendiente", decisor: null, decididaEn: null },
+        decision: { estado: "pendiente", decisor: null, decididaEn: null, motivo: null },
       },
       {
         id: "sol_b",
@@ -108,7 +108,7 @@ export function copiaV2(): Copia {
         motivo: "Trabajo entregado",
         creadaPor: "act_operacion",
         creadaEn: T("2026-11-03"),
-        decision: { estado: "rechazada", decisor: "act_revisor", decididaEn: T("2026-11-04") },
+        decision: { estado: "rechazada", decisor: "act_revisor", decididaEn: T("2026-11-04"), motivo: null },
       },
     ],
     comandosAplicados: [
@@ -178,12 +178,12 @@ export function copiaConAjusteAprobado(): Copia {
     motivo: "Rol de contacto mal cargado",
     creadaPor: "act_operacion",
     creadaEn: T("2026-11-21"),
-    decision: { estado: "pendiente", decisor: null, decididaEn: null },
+    decision: { estado: "pendiente", decisor: null, decididaEn: null, motivo: null },
   };
   const solicitudAprobada = {
     ...solicitudPendiente,
     version: 2,
-    decision: { estado: "aprobada", decisor: "act_revisor", decididaEn: T("2026-11-22") },
+    decision: { estado: "aprobada", decisor: "act_revisor", decididaEn: T("2026-11-22"), motivo: null },
   };
   const orgAjustada = { ...orgA, version: 3, contactoRol: "Secretaría General" };
 
@@ -200,7 +200,7 @@ export function copiaConAjusteAprobado(): Copia {
       actor: "act_revisor",
       instante: T("2026-11-22"),
       revisionEsperada: 1,
-      datos: { decision: "aprobada" },
+      datos: { decision: "aprobada", motivo: null },
     },
     eventoIds: ["evt_3", "evt_4"],
     revision: 2,
@@ -281,6 +281,120 @@ export function copiaConDecisionComercial(): Copia {
     estadoAnterior: anterior,
     estadoNuevo: structuredClone(nuevo),
     efecto: "Revisión 2 aceptada",
+    solicitudId: null,
+    motivo: null,
+  });
+  return c;
+}
+
+/**
+ * Fase 1.4 · Copia válida con `crear-propuesta` (revisión 2): prp_b para org_b.
+ * El comando registra la organización (`organizacionId`) y coincide con la propuesta creada.
+ */
+export function copiaConPropuestaCreada(): Copia {
+  const c = copiaV2();
+  const propuesta = {
+    id: "prp_b",
+    version: 1,
+    organizacionId: "org_b",
+    creadaPor: "act_operacion",
+    creadaEn: T("2026-11-26"),
+    revisiones: [
+      {
+        id: "rpc_b1",
+        numero: 1,
+        revisionAnteriorId: null,
+        importe: { moneda: "UYU", centesimos: 8500000 },
+        creadaPor: "act_operacion",
+        creadaEn: T("2026-11-26"),
+        decision: { estado: "pendiente", registradaPor: null, registradaEn: null, motivo: null },
+      },
+    ],
+  };
+  c.revision = 2;
+  c.propuestas.push(structuredClone(propuesta));
+  c.comandosAplicados.push({
+    comando: {
+      id: "cmd_3",
+      tipo: "crear-propuesta",
+      entidad: { tipo: "propuesta", id: "prp_b" },
+      actor: "act_operacion",
+      instante: T("2026-11-26"),
+      revisionEsperada: 0,
+      datos: { organizacionId: "org_b", importe: { moneda: "UYU", centesimos: 8500000 } },
+    },
+    eventoIds: ["evt_3"],
+    revision: 2,
+  });
+  c.eventos.push({
+    id: "evt_3",
+    comandoId: "cmd_3",
+    entidad: { tipo: "propuesta", id: "prp_b" },
+    actor: "act_operacion",
+    perfil: "operacion",
+    instante: T("2026-11-26"),
+    versionAnterior: 0,
+    versionNueva: 1,
+    revisionGlobal: 2,
+    estadoAnterior: null,
+    estadoNuevo: structuredClone(propuesta),
+    efecto: "Propuesta creada",
+    solicitudId: null,
+    motivo: null,
+  });
+  return c;
+}
+
+/**
+ * Fase 1.4 · Copia válida con `decidir-solicitud` rechazada (revisión 2) y motivo de la DECISIÓN.
+ * sol_c forma parte del estado base (pendiente, sin evento de creación). El motivo de los cambios
+ * solicitados (`motivo` de la solicitud) no cambia; la decisión conserva su propio motivo.
+ */
+export function copiaConSolicitudRechazada(motivoDecision: string | null = "El rol vigente es correcto"): Copia {
+  const c = copiaV2();
+  const pendiente = {
+    id: "sol_c",
+    version: 1,
+    partida: { entidad: { tipo: "organizacion", id: "org_a" }, versionPartida: 2 },
+    cambios: { tipo: "correccion", campos: { contactoRol: "Secretaría General" } },
+    motivo: "Rol de contacto mal cargado",
+    creadaPor: "act_operacion",
+    creadaEn: T("2026-11-21"),
+    decision: { estado: "pendiente", decisor: null, decididaEn: null, motivo: null },
+  };
+  const rechazada = {
+    ...pendiente,
+    version: 2,
+    decision: { estado: "rechazada", decisor: "act_revisor", decididaEn: T("2026-11-22"), motivo: motivoDecision },
+  };
+  c.revision = 2;
+  c.solicitudes.push(structuredClone(rechazada));
+  c.comandosAplicados.push({
+    comando: {
+      id: "cmd_3",
+      tipo: "decidir-solicitud",
+      entidad: { tipo: "solicitud", id: "sol_c" },
+      actor: "act_revisor",
+      instante: T("2026-11-22"),
+      revisionEsperada: 1,
+      datos: { decision: "rechazada", motivo: motivoDecision },
+    },
+    eventoIds: ["evt_3"],
+    revision: 2,
+  });
+  c.eventos.push({
+    id: "evt_3",
+    comandoId: "cmd_3",
+    entidad: { tipo: "solicitud", id: "sol_c" },
+    actor: "act_revisor",
+    perfil: "revisor",
+    instante: T("2026-11-22"),
+    versionAnterior: 1,
+    versionNueva: 2,
+    revisionGlobal: 2,
+    estadoAnterior: structuredClone(pendiente),
+    estadoNuevo: structuredClone(rechazada),
+    efecto: "Solicitud rechazada",
     solicitudId: null,
     motivo: null,
   });

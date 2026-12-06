@@ -264,14 +264,20 @@ function validarFormaSolicitud(s: unknown, hoy: string, ctx: string): asserts s 
 
   const d = s.decision;
   exigir(esObj(d), "decision-incoherente", `${ctx}: solicitud sin decisión.`);
-  exigirClaves(d, ["estado", "decisor", "decididaEn"], `${ctx}.decision`);
+  exigirClaves(d, ["estado", "decisor", "decididaEn", "motivo"], `${ctx}.decision`);
   exigir(ESTADOS_REVISION.has(d.estado as string), "valor-fuera-de-catalogo", `${ctx}: estado de revisión desconocido.`);
   if (d.estado === "pendiente") {
-    exigir(d.decisor === null && d.decididaEn === null, "decision-incoherente", `${ctx}: pendiente con decisor.`);
+    exigir(
+      d.decisor === null && d.decididaEn === null && d.motivo === null,
+      "decision-incoherente",
+      `${ctx}: pendiente con datos de decisión.`,
+    );
   } else {
     exigirActor(d.decisor, "revisor", `${ctx}.decision.decisor`);
     exigir(d.decisor !== s.creadaPor, "decision-incoherente", `${ctx}: el creador decide su propia solicitud.`);
     exigir(esInstante(d.decididaEn), "fecha-invalida", `${ctx}: decididaEn inválido.`);
+    // Motivo de la decisión: opcional; si se indica, texto no vacío.
+    exigir(d.motivo === null || esTexto(d.motivo), "estructura-incompleta", `${ctx}: motivo de la decisión inválido.`);
   }
 }
 
@@ -382,6 +388,10 @@ function validarDatosComando(tipo: TipoComando, v: unknown, hoy: string, ctx: st
       claves([]);
       break;
     case "crear-propuesta":
+      claves(["organizacionId", "importe"]);
+      if (!idCon(v.organizacionId, "org")) fallo("organizacionId inválido.");
+      interno(() => validarImporte(v.importe, ctx));
+      break;
     case "crear-revision-propuesta":
       claves(["importe"]);
       interno(() => validarImporte(v.importe, ctx));
@@ -401,8 +411,9 @@ function validarDatosComando(tipo: TipoComando, v: unknown, hoy: string, ctx: st
       if (!esTexto(v.motivo)) fallo("motivo vacío.");
       break;
     case "decidir-solicitud":
-      claves(["decision"]);
+      claves(["decision", "motivo"]);
       if (v.decision !== "aprobada" && v.decision !== "rechazada") fallo("decisión inválida.");
+      if (v.motivo !== null && !esTexto(v.motivo)) fallo("motivo de la decisión inválido.");
       break;
   }
 }
@@ -491,6 +502,10 @@ function validarHistorial(d: Obj, cx: Contexto): void {
     registrarId(cx, c.id as string, "comando");
     const ref = c.entidad as Obj;
     exigir(cx.ids.get(ref.id as string) === ref.tipo, "referencia-inexistente", `${ctx}: registro objetivo inexistente.`);
+    if (c.tipo === "crear-propuesta") {
+      const orgId = (c.datos as Obj).organizacionId as string;
+      exigir(cx.ids.get(orgId) === "organizacion", "referencia-inexistente", `${ctx}: organización de la propuesta inexistente.`);
+    }
     exigir(a.revision === primera + i, "secuencia-incoherente", `${ctx}: revisión no consecutiva.`);
     exigir(Array.isArray(a.eventoIds) && a.eventoIds.length > 0, "estructura-incompleta", `${ctx}: comando aplicado sin eventos.`);
     const ids = new Set<string>();
@@ -659,7 +674,8 @@ function validarCorrespondencia(c: Obj, evs: Obj[], ctx: string): void {
     case "crear-propuesta": {
       const revs = nuevo.revisiones as Obj[];
       h(
-        revs.length === 1 && iguales(revs[0].importe, datos.importe) && nuevo.creadaPor === c.actor &&
+        revs.length === 1 && nuevo.organizacionId === datos.organizacionId &&
+          iguales(revs[0].importe, datos.importe) && nuevo.creadaPor === c.actor &&
           revs[0].creadaPor === c.actor && (revs[0].decision as Obj).estado === "pendiente",
         "la propuesta creada no coincide con los datos.",
       );
@@ -704,7 +720,10 @@ function validarCorrespondencia(c: Obj, evs: Obj[], ctx: string): void {
       const dn = nuevo.decision as Obj;
       exigir(nuevo.creadaPor !== c.actor, "permiso-incoherente", `${ctx}: el creador decide su propia solicitud.`);
       soloCambian(ant, nuevo, ["decision"], "la decisión de la solicitud");
-      h(da?.estado === "pendiente" && dn.estado === datos.decision && dn.decisor === c.actor, "la decisión no coincide con el comando.");
+      h(
+        da?.estado === "pendiente" && dn.estado === datos.decision && dn.decisor === c.actor && dn.motivo === datos.motivo,
+        "la decisión no coincide con el comando.",
+      );
       if (datos.decision === "rechazada") {
         h(otros.length === 0, "una solicitud rechazada no genera ajustes.");
         break;

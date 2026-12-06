@@ -4,6 +4,8 @@ import { esFechaCalendario, hoyEnReferencia, normalizarNombre } from "@/lib/vali
 import {
   copiaConAjusteAprobado,
   copiaConDecisionComercial,
+  copiaConPropuestaCreada,
+  copiaConSolicitudRechazada,
   copiaV1,
   copiaV2,
   HOY,
@@ -351,7 +353,7 @@ describe("Fase 2.6 · Integridad histórica", () => {
 
   it("H3f. ajuste vinculado a una solicitud rechazada", () => {
     const c = copiaConAjusteAprobado();
-    c.comandosAplicados[1].comando.datos = { decision: "rechazada" };
+    c.comandosAplicados[1].comando.datos = { decision: "rechazada", motivo: null };
     c.solicitudes[2].decision.estado = "rechazada";
     c.eventos[1].estadoNuevo.decision.estado = "rechazada";
     esperarInvalida(c, "decision-incoherente");
@@ -496,6 +498,123 @@ describe("Fase 2.7 · Protección de integridad histórica", () => {
     c.eventos[2].estadoAnterior.localidad = "Localidad Inventada";
     c.eventos[2].estadoNuevo.localidad = "Localidad Inventada";
     c.organizaciones[0].localidad = "Localidad Inventada";
+    esperarInvalida(c, "historial-incoherente");
+  });
+});
+
+describe("Fase 1.4 · Organización en crear-propuesta", () => {
+  it("F1. crear-propuesta con organizacionId coherente es válida", () => {
+    esperarValida(copiaConPropuestaCreada());
+  });
+
+  it("F2. crear-propuesta sin organizacionId en los datos", () => {
+    const c = copiaConPropuestaCreada();
+    delete c.comandosAplicados[1].comando.datos.organizacionId;
+    esperarInvalida(c, "datos-comando-invalidos");
+  });
+
+  it("F3. organizacionId con formato inválido", () => {
+    const c = copiaConPropuestaCreada();
+    c.comandosAplicados[1].comando.datos.organizacionId = "sindicato";
+    esperarInvalida(c, "datos-comando-invalidos");
+  });
+
+  it("F4. organizacionId de una organización inexistente", () => {
+    const c = copiaConPropuestaCreada();
+    c.comandosAplicados[1].comando.datos.organizacionId = "org_inexistente";
+    esperarInvalida(c, "referencia-inexistente");
+  });
+
+  it("F5. organizacionId distinto del de la propuesta creada", () => {
+    const c = copiaConPropuestaCreada();
+    c.comandosAplicados[1].comando.datos.organizacionId = "org_a";
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  it("F6. un antecedente rechazado de crear-propuesta conserva sus datos tal como se intentaron", () => {
+    const c = copiaV2();
+    c.antecedentesRechazados[0].comando = {
+      ...c.antecedentesRechazados[0].comando,
+      tipo: "crear-propuesta",
+      entidad: { tipo: "propuesta", id: "prp_nunca_creada" },
+      revisionEsperada: 0,
+      datos: { importe: null },
+    };
+    esperarValida(c);
+  });
+});
+
+describe("Fase 1.4 · Motivo de la decisión de una solicitud", () => {
+  it("M1. una solicitud rechazada conserva el motivo de su decisión", () => {
+    const c = copiaConSolicitudRechazada();
+    guardarCrudo(JSON.stringify(c));
+    const lectura = leerEstado(HOY);
+    expect(lectura.estado).toBe("valida");
+    if (lectura.estado !== "valida") return;
+    const sol = lectura.datos.solicitudes.find((s) => s.id === "sol_c");
+    expect(sol?.decision.motivo).toBe("El rol vigente es correcto");
+    expect(sol?.motivo).toBe("Rol de contacto mal cargado");
+  });
+
+  it("M2. el motivo de la decisión es opcional (null)", () => {
+    esperarValida(copiaConSolicitudRechazada(null));
+  });
+
+  it("M3. una decisión pendiente no puede tener motivo", () => {
+    const c = copiaV2();
+    c.solicitudes[0].decision.motivo = "Anticipado";
+    esperarInvalida(c, "decision-incoherente");
+  });
+
+  it("M4. decisión sin la clave motivo", () => {
+    const c = copiaV2();
+    delete c.solicitudes[1].decision.motivo;
+    esperarInvalida(c, "estructura-incompleta");
+  });
+
+  it("M5. motivo de la decisión vacío", () => {
+    const c = copiaV2();
+    c.solicitudes[1].decision.motivo = "   ";
+    esperarInvalida(c, "estructura-incompleta");
+  });
+
+  it("M6. decidir-solicitud sin motivo en los datos", () => {
+    const c = copiaConSolicitudRechazada();
+    c.comandosAplicados[1].comando.datos = { decision: "rechazada" };
+    esperarInvalida(c, "datos-comando-invalidos");
+  });
+
+  it("M7. el motivo registrado en la decisión no coincide con el del comando", () => {
+    const c = copiaConSolicitudRechazada();
+    c.solicitudes[2].decision.motivo = "Otro motivo";
+    c.eventos[1].estadoNuevo.decision.motivo = "Otro motivo";
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  it("M8. la decisión no puede sustituir el motivo de los cambios solicitados", () => {
+    const c = copiaConSolicitudRechazada();
+    c.solicitudes[2].motivo = "El rol vigente es correcto";
+    c.eventos[1].estadoNuevo.motivo = "El rol vigente es correcto";
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  it("M9. v1: la decisión con motivo queda pendiente de migración; sin la clave es inválida", () => {
+    const v1 = copiaV1();
+    v1.solicitudes[1].decision.motivo = "No corresponde todavía";
+    guardarCrudo(JSON.stringify(v1));
+    expect(leerEstado(HOY).estado).toBe("pendiente-migracion");
+    delete v1.solicitudes[1].decision.motivo;
+    esperarInvalida(v1, "estructura-incompleta");
+  });
+});
+
+describe("Fase 1.4 · Verificación D-3 (revisiones en operaciones sobre varios registros)", () => {
+  it("V1. aprobación cuya versión de partida no es la versión vigente de la organización", () => {
+    const c = copiaConAjusteAprobado();
+    // org_a estaba en la versión 2 al aprobarse; la solicitud decía partir de la 1 (desactualizada).
+    c.solicitudes[2].partida.versionPartida = 1;
+    c.eventos[1].estadoAnterior.partida.versionPartida = 1;
+    c.eventos[1].estadoNuevo.partida.versionPartida = 1;
     esperarInvalida(c, "historial-incoherente");
   });
 });
