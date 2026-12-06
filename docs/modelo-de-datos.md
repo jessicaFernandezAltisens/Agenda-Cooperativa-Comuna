@@ -472,7 +472,11 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 3.3 · Gestión de organizaciones (`tests/organizacionesUi.test.tsx`, jsdom, motor integrado): OU1–OU24 | 24 |
 | **Subtotal hasta la Fase 3.3** | **355** |
 | Fase 3.4 · Etapas, contacto y calendario (`tests/etapasContacto.test.tsx`, jsdom, motor integrado, `setInterval` simulado): EC1–EC30 | 30 |
-| **Total** | **385**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 3.4** | **385** |
+| Fase 3.5 · Propuestas comerciales y revisiones (`tests/propuestasUi.test.tsx`, jsdom, motor integrado): PU1–PU34 | 34 |
+| **Total** | **419**, sin fallos esperados, omitidas ni pendientes |
+
+Fase 3.5: ninguna prueba anterior se modificó. Pruebas de control: 14 regresiones introducidas a propósito (conversión con decimales flotantes, vacío tratado como cero, negativos sin mensaje, formato de moneda genérico, «Nueva revisión» siempre visible, decisión para cualquier perfil, «Nueva propuesta» en archivadas, decisión sin paso de confirmación, motivo sin normalizar, revisión con la versión más reciente, reintento con id nuevo, sin protección ante doble clic, historial sin motivo, panel que se cierra al cambiar la propuesta); cada una hizo fallar al menos una de PU1–PU34.
 
 Fase 3.4: AC13 excluye además de la comparación los elementos de acción marcados con `data-accion` («Registrar contacto», solo para Operación); sigue comprobando que cambiar de perfil no altera los datos de negocio en pantalla. Pruebas de control: se introdujeron 13 regresiones a propósito (sin temporizador, sin liberarlo, sin oyente de foco, recálculo con la pestaña oculta, «hoy» en UTC, Finalizado ofrecido, envío con la misma etapa, reintentos que recalculan fecha o id, éxito antes de confirmar, sin protección ante doble clic, sin gestión del foco, acciones para todos los perfiles) y cada una hizo fallar al menos una de EC1–EC30.
 
@@ -532,6 +536,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-15 | **Nuevo (Fase 2.7).** El briefing pide historial por registro **y período**; hoy solo existe `historialDeRegistro` | Bajo | Abierto | Añadir una consulta pura por período al construir el historial | Fase 3 | Historial |
 | R-16 | Si el registro técnico de un rechazo falla y se recarga antes de reenviarlo, el comando se vuelve a evaluar (no había resultado permanente) | Bajo: solo con un fallo del almacenamiento | **Abierto**, no cerrado definitivamente | El rechazo se devuelve con `registroPendiente` y la interfaz conserva el id y el borrador para reenviarlo | **Fase 4** (recuperación) | CA-10 (caso límite) |
 | R-17 | **Nuevo (Fase 3.1).** «Hoy» se calculaba al renderizar: con la página abierta después de medianoche (Montevideo), los días sin contacto no se actualizaban hasta el siguiente cambio confirmado o recarga | — | **Resuelto (Fase 3.4)** | `CalendarioProvider` (sección 16): un único temporizador por minuto más comprobación al recuperar el foco, al volver a una pestaña oculta y en `pageshow`; usa `agenda.hoy()` (America/Montevideo, reloj inyectable). No escribe ni genera eventos | — | «Sin contacto» |
+| R-21 | **Nuevo (Fase 3.5).** El motivo de la decisión comercial es opcional (A-21), también en los rechazos: puede quedar un rechazo sin motivo | Bajo | Aceptado por el modelo | La interfaz lo pide como «Motivo (opcional)» y lo muestra «Sin motivo» | Solo si se decide hacerlo obligatorio (cambio de modelo) | Decisión comercial |
 | R-20 | **Nuevo (Fase 3.4).** «Registrar contacto» sobre una organización ya contactada hoy genera un evento sin cambio de fecha | Bajo: ruido en el historial | Abierto, aceptado por el modelo (no se cambió la regla) | Si se quiere evitar, decidir si la interfaz lo oculta o avisa cuando la fecha ya es hoy | Pendiente de decisión | Registrar contacto |
 | R-19 | **Nuevo (Fase 3.3).** Las organizaciones archivadas no tienen todavía una vía de consulta en la interfaz: solo se ve su ficha justo después de archivarlas | Bajo: los datos e historial se conservan | Abierto | Llegará con el buscador y los filtros, que esta subfase excluye | Fase 3 (buscador y filtros) | Archivo |
 | R-18 | **Nuevo (Fase 3.2).** La clave de la demo está en el código del cliente (`config/acceso.ts`) y se puede leer en el navegador; el perfil se elige libremente | Aceptado por diseño: es una demostración | Documentado | Aviso visible en la entrada y en el encabezado; los permisos siguen en el motor; sin credenciales ni datos personales reales | Solo si se pide acceso real (fuera del alcance) | Acceso |
@@ -647,3 +652,27 @@ Riesgos: R-6 y R-7 resueltos en la interfaz; R-19 nuevo; R-17 sigue abierto para
 **Calendario (R-17) [T].** Un único `setInterval` de 60 s comprueba `agenda.hoy()` y solo vuelve a renderizar si cambió el día. También comprueba al recuperar el foco (`focus`), al volver a ser visible (`visibilitychange`, ignorado mientras la pestaña está oculta) y en `pageshow`. Se monta con el panel (tras el acceso) y se libera al cerrar sesión o desmontar; en StrictMode queda un solo temporizador. Retraso máximo: un minuto. No escribe, no envía comandos, no genera eventos y no sincroniza pestañas.
 
 Riesgos: R-17 resuelto. R-8 y R-16 siguen abiertos (Fase 4). R-20 (nuevo): registrar contacto dos veces el mismo día genera un segundo evento sin cambio de fecha, como R-6 para la edición; el motor lo admite y no se ha cambiado la regla.
+
+## 17. Propuestas comerciales y revisiones (Fase 3.5)
+
+**Requisitos obligatorios (briefing de la Fase 3.5):** sección «Propuestas comerciales» en la ficha con id, revisión vigente, importe, estado, creación, creador y, si existe, decisor, fecha y motivo; «Nueva propuesta» (Operación, organización activa), «Registrar decisión» (Revisor, con resumen antes de confirmar) y «Nueva revisión» (Operación, solo tras un rechazo); historial de revisiones de solo lectura; importes en $U, centésimos enteros y formato es-UY, distinguiendo cero de no informado; sin cambio de etapa; caso de aceptación de dos revisiones. Solo los comandos `crear-propuesta`, `crear-revision-propuesta` y `registrar-decision-comercial`; no se modificó el modelo, las reglas ni la semilla. Las propuestas comerciales no son las solicitudes de corrección, ajuste o cierre (Fase 3.6).
+
+| Archivo | Responsabilidad |
+|---|---|
+| `lib/importes.ts` | `leerImporte` (texto → centésimos enteros, sin decimales flotantes) y `formatoImporte` («$U 120.000», «$U 98.000,50», «$U 0», «Sin importe») |
+| `lib/formato.ts` | Instantes en America/Montevideo («04/12/2026 12:00») y alias de actores sintéticos |
+| `estado/propuestas.ts` | Qué acciones se muestran según perfil y estado, y explicación de un conflicto. Sin reglas propias |
+| `components/propuestas/PropuestasOrganizacion.tsx` | Sección de la ficha: lista, avisos y paneles |
+| `components/propuestas/FormularioImporte.tsx` | «Nueva propuesta» y «Nueva revisión» |
+| `components/propuestas/RegistrarDecision.tsx` | Decisión en dos pasos: elegir y «Revisá los datos antes de confirmar» |
+| `components/propuestas/HistorialRevisiones.tsx`, `EstadoDecision.tsx` | Antecedentes de solo lectura y estado con texto, símbolo y borde (nunca solo color; rechazada sin rojo ladrillo) |
+
+Añadidos sin cambiar reglas: `validarImporteUYU` (exporta la misma comprobación de importe del motor), `nuevoIdPropuesta` (`prp_<uuid>`) y, en `useOperacion`, los tres comandos de propuestas. El id de cada revisión lo sigue derivando el motor del id del comando (`idRevisionDe`).
+
+**Importes [T].** Se escribe en formato es-UY: punto para miles (en grupos de tres) y coma para hasta dos decimales; se acepta el prefijo «$U». La conversión es de texto a entero («0,29» → 29). Vacío = no informado (`null`); «0» = $U 0. Un punto que no separa miles («98.5»), los negativos, las letras y los importes no seguros se rechazan en el campo sin enviar nada. El motor vuelve a comprobarlo.
+
+**Acciones visibles [T].** «Nueva revisión» solo si la revisión vigente está rechazada y la organización activa (nunca sobre aceptadas, R-10, ni pendientes). «Registrar decisión» solo para el Revisor, si la vigente está pendiente, la creó otro actor y la organización está activa (R-9). Las decisiones registradas no tienen ningún control de edición. El motor sigue siendo quien decide.
+
+**Errores y conflictos.** Igual que en las fases 3.3 y 3.4: un fallo de guardado conserva el formulario, los valores y el comando, y «Probá de nuevo» reenvía exactamente el mismo; doble clic sin duplicados; un rechazo definitivo con datos distintos genera otra operación. En un conflicto, el panel sigue abierto aunque la propuesta haya cambiado, se explica qué cambió (revisiones creadas o decididas) y se conserva el borrador; «Revisá el estado actualizado» toma la versión actual y, si la acción ya no corresponde, lo dice y no ofrece confirmar.
+
+Riesgos: sin cambios en R-8, R-16, R-19 ni R-20. R-21 (nuevo): el motivo de una decisión comercial es opcional según el modelo (A-21), también al rechazar; la interfaz no lo exige.

@@ -9,7 +9,7 @@
  * - El éxito solo se informa cuando el motor confirma que guardó.
  */
 import { useCallback, useRef, useState } from "react";
-import { nuevoIdComando, nuevoIdOrganizacion } from "@/estado/ids";
+import { nuevoIdComando, nuevoIdOrganizacion, nuevoIdPropuesta } from "@/estado/ids";
 import { useAgenda } from "@/estado/AgendaProvider";
 import type { Rechazo, ResultadoEjecucion } from "@/motor/tipos";
 import type { ActorId } from "@/config/perfiles";
@@ -20,7 +20,10 @@ export type TipoOperacionOrganizacion =
   | "editar-organizacion"
   | "archivar-organizacion"
   | "cambiar-etapa" // Fase 3.4
-  | "registrar-contacto"; // Fase 3.4
+  | "registrar-contacto" // Fase 3.4
+  | "crear-propuesta" // Fase 3.5
+  | "crear-revision-propuesta"
+  | "registrar-decision-comercial";
 
 /** Registro existente (con la versión visible al abrir) o registro nuevo (el id se genera con la operación). */
 export type Objetivo = { readonly entidad: RefEntidad; readonly revisionEsperada: number } | "nuevo";
@@ -74,8 +77,7 @@ export function useOperacion(actor: ActorId): Operacion {
       try {
         const firma = JSON.stringify({ tipo, objetivo, actor, datos });
         if (pendiente.current?.firma !== firma) {
-          const entidad: RefEntidad =
-            objetivo === "nuevo" ? { tipo: "organizacion", id: nuevoIdOrganizacion() } : objetivo.entidad;
+          const entidad: RefEntidad = objetivo === "nuevo" ? registroNuevo(tipo) : objetivo.entidad;
           const comando = {
             id: nuevoIdComando(),
             tipo,
@@ -125,4 +127,11 @@ export function useOperacion(actor: ActorId): Operacion {
     setEstado({ tipo: "inactiva" });
   }, []);
   return { estado, comandoId, enviar, reintentar, limpiar, descartar };
+}
+
+/** Registro que crea un comando de creación: el id se genera una sola vez por operación. */
+function registroNuevo(tipo: TipoOperacionOrganizacion): RefEntidad {
+  if (tipo === "crear-organizacion") return { tipo: "organizacion", id: nuevoIdOrganizacion() };
+  if (tipo === "crear-propuesta") return { tipo: "propuesta", id: nuevoIdPropuesta() };
+  throw new Error(`${tipo} no crea registros nuevos`);
 }

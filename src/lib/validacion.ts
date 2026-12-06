@@ -828,6 +828,15 @@ export function validarCampoOrganizacion(campo: string, valor: unknown, hoy: str
 }
 
 /**
+ * Fase 3.5 · Comprobación del importe de una propuesta o revisión con exactamente la misma regla que aplica el
+ * motor a `crear-propuesta` y `crear-revision-propuesta` (null, o UYU en centésimos enteros seguros ≥ 0).
+ * Solo se exporta para que los formularios no envíen comandos que el motor rechazaría. No cambia ninguna regla.
+ */
+export function validarImporteUYU(valor: unknown): ResultadoValidacion {
+  return ejecutar(() => validarImporte(valor, "importe"));
+}
+
+/**
  * ¿El comando es IDENTIFICABLE? Forma básica válida (id, tipo, entidad, actor, instante y revisión esperada),
  * la misma que se exige a un antecedente rechazado. Sus datos pueden ser inválidos.
  * Solo los rechazos definitivos de comandos identificables se registran de forma permanente.

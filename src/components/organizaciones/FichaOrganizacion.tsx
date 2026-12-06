@@ -3,6 +3,7 @@ import { ETAPAS } from "@/config/etapas";
 import { EtiquetaEtapa } from "@/components/ui/EtiquetaEtapa";
 import { CambiarEtapa } from "@/components/organizaciones/CambiarEtapa";
 import { RegistrarContacto } from "@/components/organizaciones/RegistrarContacto";
+import { PropuestasOrganizacion } from "@/components/propuestas/PropuestasOrganizacion";
 import { formatoFecha, mensajeRechazo, puedeEjecutar, textoDeValor } from "@/estado/formularioOrganizacion";
 import { useOperacion } from "@/estado/useOperacion";
 import { hoyEnReferencia } from "@/lib/validacion";
@@ -176,6 +177,7 @@ export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolve
           )}
         </div>
       )}
+      <PropuestasOrganizacion organizacion={o} datos={estado} />
     </article>
   );
 }
