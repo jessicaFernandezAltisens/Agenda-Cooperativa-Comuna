@@ -68,7 +68,7 @@ Campos editables, tanto por edición ordinaria como por corrección (`CampoEdita
 - **No confundir los motivos** [B] / [I]:
   - `Solicitud.motivo`: por qué se piden los cambios. Obligatorio y nunca cambia.
   - `Solicitud.decision.motivo`: por qué se decide así (p. ej. el motivo del rechazo). Opcional.
-  - `Evento.motivo` del ajuste o cierre aplicado: el motivo de la corrección, es decir, `Solicitud.motivo`. Hoy la validación exige que no esté vacío; la igualdad con `Solicitud.motivo` queda pendiente (sección 11, R-2).
+  - `Evento.motivo` del ajuste o cierre aplicado: el motivo de la corrección, es decir, `Solicitud.motivo`. **R-2, resuelto (Fase 1.5):** la validación exige que sea exactamente `Solicitud.motivo`; si es otro texto, incluido el motivo de la decisión, la copia se rechaza entera (C1–C4).
 - Solo una revisión rechazada admite una nueva revisión vinculada [T].
 - Creador y decisor son siempre actores sintéticos distintos [B].
 - No hay retirada de propuestas ni un módulo de cierres [B].
@@ -172,6 +172,24 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
 
 **D-8, verificado (Fase 1.4).** Cada `ComandoAplicado` persiste el comando completo (id, tipo, entidad, actor, revisión esperada y datos), sus `eventoIds` y su `revision`, y los eventos también se persisten. Después de recargar, el motor puede comparar un comando repetido campo a campo y reconstruir el resultado original sin guardar ninguna huella. Límite: los rechazos producidos durante el uso no se persisten (D-9), así que tras recargar un reintento se vuelve a evaluar (sección 11, R-3).
 
+### 6.1 R-3: resultado de un comando e idempotencia (propuesta, Fase 1.5; sin implementar)
+
+| Caso | ¿Efecto? | ¿Se persiste? | Mismo id + mismos datos | Mismo id + otros datos |
+|---|---|---|---|---|
+| Aplicado | Sí, una vez | Sí (`comandosAplicados` + eventos) | Resultado original (`repetido: true`), también después de recargar | `id-reutilizado`, sin escritura |
+| Rechazado por regla, permiso o datos | No | No (D-9) | Mismo rechazo **en la sesión** (registro en memoria); tras recargar, se vuelve a evaluar | `id-reutilizado` en la sesión |
+| Conflicto de revisión | No; el estado confirmado queda intacto | No | Ídem | Ídem |
+| Reutilización de id con otros datos | No | No | — | `id-reutilizado`, sin escritura |
+| Fallo temporal de persistencia | No: `setItem` es síncrono y falla sin escribir nada | No; **no se registra como resultado** | Se reintenta normalmente: un solo efecto si sale bien | `id-reutilizado` solo si ese id ya tiene un resultado |
+| Antecedente rechazado de la semilla | No | Sí (`antecedentesRechazados`) | Rechazo registrado, también después de recargar | `id-reutilizado` |
+
+**Solución mínima propuesta (sin cambiar la persistencia):**
+1. Orden del motor: primero la idempotencia (aplicados, antecedentes y registro de la sesión), después las validaciones y la revisión, y al final una única escritura.
+2. Los rechazos y conflictos se registran en memoria durante la sesión. Los fallos de persistencia no se registran nunca, para no bloquear los reintentos legítimos.
+3. Política de ids en la interfaz: se genera un id al abrir el formulario. Se conserva, junto con el borrador y el estado anterior, **solo** tras un fallo de persistencia. Tras un rechazo o un conflicto, cualquier nuevo intento (borrador corregido o revisión actualizada) usa un id nuevo.
+
+**Límite aceptado:** después de recargar, un rechazo de una sesión anterior se vuelve a evaluar. No puede duplicar efectos (no tuvo ninguno), pero puede dar otro resultado. El borrador y el id conservados tras un fallo viven en memoria y se pierden si se recarga la página. Garantizar el mismo rechazo después de recargar exigiría persistir los rechazos: cambiaría la estructura, añadiría una escritura por rechazo y contradiría D-9. Requiere aprobación y no se recomienda.
+
 **D-3, verificado (Fase 1.4).** En la única operación que afecta a dos registros (`decidir-solicitud` aprobada), la validación exige que la `revisionEsperada` coincida con la versión de la solicitud **y** que el evento sobre la organización parta exactamente de `versionPartida` (prueba V1). Un historial con una aprobación sobre una organización que cambió después de la partida se rechaza. El motor, cuando exista, debe comprobar las dos versiones antes de aplicar.
 
 ## 7. Semilla (plan aprobado, sin generar) [B] / [I]
@@ -257,7 +275,8 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 1.4 · Organización en `crear-propuesta` (F1–F6) | 6 |
 | Fase 1.4 · Motivo de la decisión de una solicitud (M1–M9) | 9 |
 | Fase 1.4 · Verificación D-3 (V1) | 1 |
-| **Total** | **84** |
+| Fase 1.5 · R-2: motivo de la corrección en el evento (C1–C4) | 4 |
+| **Total** | **88** |
 
 Fase 1.4: los datos de prueba compartidos añaden `motivo: null` a las decisiones de solicitud y a los datos de `decidir-solicitud`. H3f solo añade `motivo: null` a los datos que sustituye; comprueba lo mismo y espera el mismo error.
 
@@ -285,6 +304,6 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | Riesgo | Descripción |
 |---|---|
 | R-1 | Formato v2: `crear-propuesta` y `decidir-solicitud` exigen claves nuevas, y las decisiones de solicitud exigen `motivo`, sin cambiar `schemaVersion`. No requiere migración porque la app nunca ha escrito una copia (no hay semilla ni pantallas que llamen a `guardarEstado`). Cualquier copia v2 o v1 anterior escrita a mano sin esas claves se rechazaría entera; no se reparan con valores inventados |
-| R-2 | La validación exige que el `motivo` del evento de ajuste no esté vacío, pero no que sea igual a `Solicitud.motivo`. El motor y la semilla deben usar `Solicitud.motivo`; reforzar la validación requiere aprobación |
-| R-3 | Idempotencia de los rechazos: como no se persisten (D-9), tras recargar un reintento con el mismo id se vuelve a evaluar y puede dar otro resultado. No hay doble efecto |
+| R-2 | **Resuelto (Fase 1.5).** El evento de ajuste o cierre conserva exactamente `Solicitud.motivo` |
+| R-3 | Idempotencia de los rechazos tras recargar: queda aceptada como límite con la solución mínima de la sección 6.1, pendiente de aprobación. La implementación llega con el motor |
 | R-4 | D-10 (pestañas) pospuesta: dos pestañas pueden trabajar con datos distintos hasta que la revisión esperada provoque el conflicto |

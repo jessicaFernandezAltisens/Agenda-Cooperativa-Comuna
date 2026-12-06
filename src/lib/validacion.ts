@@ -575,6 +575,13 @@ function validarHistorial(d: Obj, cx: Contexto): void {
       exigir(sol && cx.ids.get(e.solicitudId as string) === "solicitud", "referencia-inexistente", `${ctx}: solicitud inexistente.`);
       exigir((sol.decision as Obj).estado === "aprobada", "decision-incoherente", `${ctx}: solicitud no aprobada.`);
       exigir(esTexto(e.motivo), "estructura-incompleta", `${ctx}: ajuste sin motivo.`);
+      // R-2: el evento conserva el motivo de los cambios solicitados (inmutable en la solicitud),
+      // nunca el motivo de la decisión del Revisor ni otro texto.
+      exigir(
+        e.motivo === sol.motivo,
+        "historial-incoherente",
+        `${ctx}: el motivo del ajuste no es el motivo de la solicitud ${String(e.solicitudId)}.`,
+      );
     }
 
     // Continuidad: cada evento parte exactamente del estado que dejó el anterior del mismo registro.

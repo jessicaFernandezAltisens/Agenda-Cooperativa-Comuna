@@ -619,6 +619,45 @@ describe("Fase 1.4 · Verificación D-3 (revisiones en operaciones sobre varios 
   });
 });
 
+describe("Fase 1.5 · R-2 · Motivo de la corrección en el evento confirmado", () => {
+  const MOTIVO_DECISION = "Corrección verificada con la organización";
+  /** Aprobación con un motivo de la decisión distinto del motivo de los cambios solicitados. */
+  function aprobadaConMotivoDeDecision(): Copia {
+    const c = copiaConAjusteAprobado();
+    c.solicitudes[2].decision.motivo = MOTIVO_DECISION;
+    c.eventos[1].estadoNuevo.decision.motivo = MOTIVO_DECISION;
+    c.comandosAplicados[1].comando.datos.motivo = MOTIVO_DECISION;
+    return c;
+  }
+
+  it("C1. el ajuste conserva el motivo de la solicitud aunque la decisión tenga otro motivo", () => {
+    const c = aprobadaConMotivoDeDecision();
+    expect(c.eventos[2].motivo).toBe(c.solicitudes[2].motivo);
+    esperarValida(c);
+  });
+
+  it("C2. evento de ajuste con un motivo distinto del de la solicitud", () => {
+    const c = copiaConAjusteAprobado();
+    c.eventos[2].motivo = "Motivo que nadie solicitó";
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  it("C3. el motivo de la decisión no puede sustituir al de la solicitud en el ajuste", () => {
+    const c = aprobadaConMotivoDeDecision();
+    c.eventos[2].motivo = MOTIVO_DECISION;
+    esperarInvalida(c, "historial-incoherente");
+  });
+
+  it("C4. reescribir el motivo de la solicitud sin su ajuste confirmado invalida la copia entera", () => {
+    const c = copiaConAjusteAprobado();
+    const reescrito = "Motivo reescrito después";
+    c.solicitudes[2].motivo = reescrito;
+    c.eventos[1].estadoAnterior.motivo = reescrito;
+    c.eventos[1].estadoNuevo.motivo = reescrito;
+    esperarInvalida(c, "historial-incoherente");
+  });
+});
+
 describe("Utilidades", () => {
   it("normaliza nombres sin mayúsculas, tildes ni espacios sobrantes", () => {
     expect(normalizarNombre("  Coopérativa   ÚNICA ")).toBe("cooperativa unica");
