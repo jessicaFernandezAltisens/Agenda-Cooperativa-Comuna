@@ -4,7 +4,7 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 1.4, modelo consolidado, pendiente de aprobación.** Están hechas la estructura base, la identidad visual y el modelo de datos (tipos, persistencia y validación de copias). Todavía no hay motor de reglas, ni semilla, ni pantallas de gestión.
+**Estado: Fase 2.1, infraestructura del motor de reglas, pendiente de aprobación.** Están hechas la estructura base, la identidad visual, el modelo de datos (tipos, persistencia y validación de copias) y la infraestructura del motor. Todavía no hay reglas de negocio, ni semilla, ni pantallas de gestión.
 
 Stack: Vite + React 18 + TypeScript + Tailwind CSS 3.
 Datos: solo `localStorage`, en una única clave (`agenda-comuna:estado`). No hay backend ni servicios externos; las tipografías van empaquetadas con `@fontsource`.
@@ -50,6 +50,9 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     │   ├── storage.ts             # lectura clasificada y escritura protegida de la clave única
     │   ├── validacion.ts          # validación de integridad de copias v1/v2
     │   └── perfilActivo.tsx       # perfil de demo elegido (en memoria)
+    ├── motor/                     # motor de reglas (infraestructura, sin reglas de negocio todavía)
+    │   ├── motor.ts · reglas.ts · tipos.ts
+    │   └── persistencia.ts · reloj.ts   # adaptador inyectable y reloj inyectable
     ├── types/                     # modelo de datos
     │   ├── comun.ts · organizacion.ts
     │   ├── propuesta.ts           # propuesta comercial y sus revisiones

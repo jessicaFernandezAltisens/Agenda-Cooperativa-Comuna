@@ -418,8 +418,8 @@ function validarDatosComando(tipo: TipoComando, v: unknown, hoy: string, ctx: st
   }
 }
 
-/** Igualdad estructural independiente del orden de las claves. */
-function iguales(a: unknown, b: unknown): boolean {
+/** Igualdad estructural independiente del orden de las claves. Exportada para el motor (idempotencia). */
+export function iguales(a: unknown, b: unknown): boolean {
   const canon = (x: unknown): unknown =>
     Array.isArray(x)
       ? x.map(canon)
@@ -777,6 +777,27 @@ function ejecutar(fn: () => void): ResultadoValidacion {
 }
 
 const nuevoContexto = (hoy: string): Contexto => ({ hoy, ids: new Map(), registros: new Map() });
+
+/**
+ * Estructura de un comando ENTRANTE (motor de reglas): forma, tipo de registro objetivo,
+ * revisión esperada compatible con un comando de creación y datos admitidos por su tipo.
+ * No comprueba permisos, existencia de registros ni versiones: el motor lo hace en sus pasos.
+ * Reutiliza exactamente las mismas reglas que la validación de comandos aplicados.
+ */
+export function validarEstructuraComando(c: unknown, hoy: string = hoyEnReferencia()): ResultadoValidacion {
+  return ejecutar(() => {
+    const cmd = validarFormaComando(c, "Comando");
+    const tipo = cmd.tipo as TipoComando;
+    const objetivo = (cmd.entidad as Obj).tipo;
+    exigir(objetivo === OBJETIVO_POR_COMANDO[tipo], "datos-comando-invalidos", `Comando: ${tipo} no actúa sobre ${String(objetivo)}.`);
+    exigir(
+      COMANDOS_DE_CREACION.has(tipo) ? cmd.revisionEsperada === 0 : (cmd.revisionEsperada as number) >= 1,
+      "datos-comando-invalidos",
+      `Comando: revisión esperada incompatible con ${tipo}.`,
+    );
+    validarDatosComando(tipo, cmd.datos, hoy, "Comando.datos");
+  });
+}
 
 /** Valida una copia v1 completa. */
 export function validarV1(datos: unknown, hoy: string = hoyEnReferencia()): ResultadoValidacion {

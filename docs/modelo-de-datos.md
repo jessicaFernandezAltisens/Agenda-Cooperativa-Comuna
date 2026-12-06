@@ -172,7 +172,7 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
 
 **D-8, verificado (Fase 1.4).** Cada `ComandoAplicado` persiste el comando completo (id, tipo, entidad, actor, revisión esperada y datos), sus `eventoIds` y su `revision`, y los eventos también se persisten. Después de recargar, el motor puede comparar un comando repetido campo a campo y reconstruir el resultado original sin guardar ninguna huella. Límite: los rechazos producidos durante el uso no se persisten (D-9), así que tras recargar un reintento se vuelve a evaluar (sección 11, R-3).
 
-### 6.1 R-3: resultado de un comando e idempotencia (propuesta, Fase 1.5; sin implementar)
+### 6.1 R-3: resultado de un comando e idempotencia (aprobada en la Fase 1.6; implementada en el motor, Fase 2.1)
 
 | Caso | ¿Efecto? | ¿Se persiste? | Mismo id + mismos datos | Mismo id + otros datos |
 |---|---|---|---|---|
@@ -188,7 +188,42 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
 2. Los rechazos y conflictos se registran en memoria durante la sesión. Los fallos de persistencia no se registran nunca, para no bloquear los reintentos legítimos.
 3. Política de ids en la interfaz: se genera un id al abrir el formulario. Se conserva, junto con el borrador y el estado anterior, **solo** tras un fallo de persistencia. Tras un rechazo o un conflicto, cualquier nuevo intento (borrador corregido o revisión actualizada) usa un id nuevo.
 
-**Límite aceptado:** después de recargar, un rechazo de una sesión anterior se vuelve a evaluar. No puede duplicar efectos (no tuvo ninguno), pero puede dar otro resultado. El borrador y el id conservados tras un fallo viven en memoria y se pierden si se recarga la página. Garantizar el mismo rechazo después de recargar exigiría persistir los rechazos: cambiaría la estructura, añadiría una escritura por rechazo y contradiría D-9. Requiere aprobación y no se recomienda.
+**Límite aceptado:** después de recargar, un rechazo de una sesión anterior se vuelve a evaluar. No puede duplicar efectos (no tuvo ninguno), pero puede dar otro resultado. El borrador y el id conservados tras un fallo viven en memoria y se pierden si se recarga la página. Garantizar el mismo rechazo después de recargar exigiría persistir los rechazos: cambiaría la estructura, añadiría una escritura por rechazo y contradiría D-9. Requiere aprobación y no se recomienda. **Esta limitación sigue pendiente de validación frente al criterio de aceptación 10** (prueba I7).
+
+### 6.2 Motor de reglas: infraestructura (Fase 2.1)
+
+`src/motor/`. No depende de la interfaz ni de librerías externas.
+
+| Archivo | Responsabilidad |
+|---|---|
+| `motor.ts` | `crearMotor({ adaptador, reloj, reglas, generarIdEvento })` → `ejecutar`, `estado`, `lectura`, `suscribir` |
+| `reglas.ts` | Registro de reglas por tipo de comando. **Vacío en esta fase**: un comando sin regla se rechaza con `regla-incumplida` |
+| `tipos.ts` | Contexto de regla (solo lectura), efectos, resultados de regla y de ejecución |
+| `persistencia.ts` | Adaptador `leer` / `guardar`; el real usa `leerEstado` y `guardarEstado` (clave única) |
+| `reloj.ts` | Reloj inyectable; «hoy» en America/Montevideo e instantes en UTC |
+
+Secuencia de `ejecutar`:
+1. Copia independiente del comando.
+2. Idempotencia: aplicados y antecedentes persistidos, y rechazos de la sesión.
+3. Estructura (`validarEstructuraComando`, las mismas reglas que la validación de copias).
+4. Permisos por perfil del actor.
+5. Existencia del registro objetivo.
+6. Revisión esperada (`conflicto-version`). Para otros registros afectados, `exigirVersion`.
+7. Regla de negocio.
+8. Nuevo estado; el confirmado está congelado y no se muta.
+9. Eventos: el motor fija versiones, estados, actor, perfil, instante y revisión global.
+10. `validarV2` de la instantánea completa.
+11. Una escritura.
+12. Confirmación: estado, suscriptores y resultado, solo si la escritura fue correcta.
+
+| Resultado de `ejecutar` | ¿Definitivo? | ¿Se recuerda? |
+|---|---|---|
+| `aplicado` | Sí | Persistido |
+| `rechazado` (regla, permiso, datos, conflicto) | Sí | En la sesión (`id-reutilizado` no sustituye un resultado ya registrado) |
+| `fallo-persistencia` | **No** | No: el estado confirmado no cambia y el mismo id se puede reintentar |
+| `no-disponible` | — | La copia guardada no es utilizable: el motor no ejecuta ni escribe |
+
+Sin clave guardada, el motor parte de un estado vacío **en memoria** y no escribe nada hasta el primer comando aplicado. La semilla llegará en su fase. El borrador y la conservación del id tras un fallo corresponden a la interfaz (sección 6.1, punto 3).
 
 **D-3, verificado (Fase 1.4).** En la única operación que afecta a dos registros (`decidir-solicitud` aprobada), la validación exige que la `revisionEsperada` coincida con la versión de la solicitud **y** que el evento sobre la organización parta exactamente de `versionPartida` (prueba V1). Un historial con una aprobación sobre una organización que cambió después de la partida se rechaza. El motor, cuando exista, debe comprobar las dos versiones antes de aplicar.
 
@@ -276,7 +311,9 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 1.4 · Motivo de la decisión de una solicitud (M1–M9) | 9 |
 | Fase 1.4 · Verificación D-3 (V1) | 1 |
 | Fase 1.5 · R-2: motivo de la corrección en el evento (C1–C4) | 4 |
-| **Total** | **88** |
+| **Subtotal `storage.test.ts`** | **88** |
+| Fase 2.1 · Motor (`tests/motor.test.ts`): ejecución E1–E5, idempotencia I1–I7, rechazos R1m–R6m, persistencia P1m–P4m, adaptador real L1 | 23 |
+| **Total** | **111** |
 
 Fase 1.4: los datos de prueba compartidos añaden `motivo: null` a las decisiones de solicitud y a los datos de `decidir-solicitud`. H3f solo añade `motivo: null` a los datos que sustituye; comprueba lo mismo y espera el mismo error.
 
@@ -305,5 +342,5 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 |---|---|
 | R-1 | Formato v2: `crear-propuesta` y `decidir-solicitud` exigen claves nuevas, y las decisiones de solicitud exigen `motivo`, sin cambiar `schemaVersion`. No requiere migración porque la app nunca ha escrito una copia (no hay semilla ni pantallas que llamen a `guardarEstado`). Cualquier copia v2 o v1 anterior escrita a mano sin esas claves se rechazaría entera; no se reparan con valores inventados |
 | R-2 | **Resuelto (Fase 1.5).** El evento de ajuste o cierre conserva exactamente `Solicitud.motivo` |
-| R-3 | Idempotencia de los rechazos tras recargar: queda aceptada como límite con la solución mínima de la sección 6.1, pendiente de aprobación. La implementación llega con el motor |
-| R-4 | D-10 (pestañas) pospuesta: dos pestañas pueden trabajar con datos distintos hasta que la revisión esperada provoque el conflicto |
+| R-3 | Idempotencia de los rechazos en uso tras recargar: implementada según la sección 6.1. El límite sigue **pendiente de validación frente al criterio de aceptación 10** |
+| R-4 | D-10 (pestañas) pospuesta. El motor trabaja sobre su estado confirmado en memoria: si otra pestaña guarda entretanto, la siguiente escritura de esta pestaña la sustituiría sin detectarlo. La revisión esperada solo protege frente al estado que conoce cada pestaña |
