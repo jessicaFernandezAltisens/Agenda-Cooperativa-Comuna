@@ -6,6 +6,7 @@ import { Pizarron } from "@/components/layout/Pizarron";
 import { FichaOrganizacion } from "@/components/organizaciones/FichaOrganizacion";
 import { FormularioOrganizacion } from "@/components/organizaciones/FormularioOrganizacion";
 import { useAgenda, useFaseAgenda, useIniciarAgenda } from "@/estado/AgendaProvider";
+import { CalendarioProvider, useHoy } from "@/estado/calendario";
 import { puedeEjecutar } from "@/estado/formularioOrganizacion";
 import {
   conteoPorEtapa,
@@ -51,15 +52,19 @@ export function Inicio() {
         {fase.fase !== "lista" ? (
           <EstadoArranque fase={fase} onReintentar={agenda.reintentar} />
         ) : (
-          <Panel estado={fase.estado} hoy={agenda.hoy()} />
+          <CalendarioProvider>
+            <Panel estado={fase.estado} />
+          </CalendarioProvider>
         )}
       </main>
     </>
   );
 }
 
-function Panel({ estado, hoy }: { estado: Readonly<PersistenciaV2>; hoy: string }) {
+function Panel({ estado }: { estado: Readonly<PersistenciaV2> }) {
   const { perfil } = usePerfilActivo();
+  // Fase 3.4 (R-17): «hoy» compartido; al cambiar el día se recalculan pizarrón, «Sin contacto» y fichas abiertas.
+  const hoy = useHoy();
   const [vista, setVista] = useState<Vista>({ tipo: "pizarron" });
 
   if (vista.tipo === "nueva") {
@@ -149,7 +154,12 @@ function Pizarra({
         </p>
       )}
       {activas.length === 0 && <p className={avisoClase}>Todavía no cargaste ninguna organización.</p>}
-      <ListaSinContacto organizaciones={organizacionesSinContacto(estado, hoy)} hoy={hoy} onAbrir={abrir} />
+      <ListaSinContacto
+        organizaciones={organizacionesSinContacto(estado, hoy)}
+        hoy={hoy}
+        onAbrir={abrir}
+        registrar={puedeEjecutar(perfil, "registrar-contacto") ? { datos: estado } : undefined}
+      />
       <Pizarron porEtapa={organizacionesPorEtapa(estado)} conteo={conteoPorEtapa(estado)} onAbrir={abrir} />
     </div>
   );

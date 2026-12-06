@@ -4,7 +4,7 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 3.3, gestión de organizaciones, pendiente de aprobación.** La app abre en una pantalla de acceso (clave de demostración y perfil); después muestra el pizarrón con los datos confirmados (semilla incluida). Desde las tarjetas y desde «Sin contacto» se abre la ficha de cada organización; Operación puede crear, editar y archivar organizaciones. Todavía no hay cambios de etapa, registro de contacto, propuestas ni solicitudes desde la interfaz. Ver `docs/modelo-de-datos.md`, secciones 13 a 15. Están hechas la estructura base, la identidad visual, el modelo de datos (tipos, persistencia y validación de copias) y el motor de reglas completo: organizaciones (crear, editar, archivar), cambio de etapa, registro de contacto, cálculo de «Sin contacto», propuestas comerciales con sus revisiones y decisiones, y solicitudes de corrección, ajuste y cierre, con sus consultas. La semilla sintética (10 organizaciones de ejemplo con sus antecedentes) se genera solo cuando la clave no existe. Todavía no hay migración ni pantallas de gestión.
+**Estado: Fase 3.4, etapas y registro de contacto, pendiente de aprobación.** La app abre en una pantalla de acceso (clave de demostración y perfil); después muestra el pizarrón con los datos confirmados (semilla incluida). Desde las tarjetas y desde «Sin contacto» se abre la ficha de cada organización; Operación puede crear, editar y archivar organizaciones, cambiar su etapa y registrar un contacto con un clic (también desde «Sin contacto»). Los días sin contacto se actualizan solos al cambiar el día en Montevideo. Todavía no hay propuestas ni solicitudes desde la interfaz. Ver `docs/modelo-de-datos.md`, secciones 13 a 16. Están hechas la estructura base, la identidad visual, el modelo de datos (tipos, persistencia y validación de copias) y el motor de reglas completo: organizaciones (crear, editar, archivar), cambio de etapa, registro de contacto, cálculo de «Sin contacto», propuestas comerciales con sus revisiones y decisiones, y solicitudes de corrección, ajuste y cierre, con sus consultas. La semilla sintética (10 organizaciones de ejemplo con sus antecedentes) se genera solo cuando la clave no existe. Todavía no hay migración ni pantallas de gestión.
 
 Stack: Vite + React 18 + TypeScript + Tailwind CSS 3.
 Datos: solo `localStorage`, en una única clave (`agenda-comuna:estado`). No hay backend ni servicios externos; las tipografías van empaquetadas con `@fontsource`.
@@ -72,6 +72,7 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     ├── estado/                    # agenda (inicialización + motor) y su conexión con React
     │   ├── agenda.ts · AgendaProvider.tsx
     │   ├── useOperacion.ts · ids.ts      # una operación = un comando con su id (reintentos sin duplicar)
+    │   ├── calendario.tsx                # «hoy» compartido en America/Montevideo (R-17)
     │   └── formularioOrganizacion.ts     # datos, errores y cambios de los formularios (sin reglas propias)
     ├── semilla/                   # semilla sintética e inicialización de la clave
     │   └── semilla.ts · inicializacion.ts
@@ -85,6 +86,7 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     ├── components/
     │   ├── acceso/SelectorPerfil.tsx · AvisoAccesoLocal.tsx
     │   ├── organizaciones/FichaOrganizacion.tsx · FormularioOrganizacion.tsx · Campo.tsx
+    │   ├── organizaciones/CambiarEtapa.tsx · RegistrarContacto.tsx · AvisoOperacion.tsx
     │   ├── layout/Encabezado.tsx       # perfil activo y «Cerrar sesión»
     │   ├── layout/ListaSinContacto.tsx   # único uso del rojo ladrillo
     │   ├── layout/EstadoArranque.tsx     # carga y estados de error de arranque
@@ -119,7 +121,7 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
 | Finalizado | Sin límite |
 | En pausa | Sin límite |
 
-«Sin contacto» no es una etapa: es una marca que calcula la app (`lib/seguimiento.ts`; todavía no se muestra en pantalla). Finalizado y En pausa nunca la reciben.
+«Sin contacto» no es una etapa: es una marca que calcula la app (`lib/seguimiento.ts`) y se muestra en la lista «Sin contacto». Finalizado y En pausa nunca la reciben.
 
 ## Tipos de organización
 

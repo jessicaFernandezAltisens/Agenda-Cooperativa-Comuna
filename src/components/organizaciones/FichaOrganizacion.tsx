@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ETAPAS } from "@/config/etapas";
 import { EtiquetaEtapa } from "@/components/ui/EtiquetaEtapa";
+import { CambiarEtapa } from "@/components/organizaciones/CambiarEtapa";
+import { RegistrarContacto } from "@/components/organizaciones/RegistrarContacto";
 import { formatoFecha, mensajeRechazo, puedeEjecutar, textoDeValor } from "@/estado/formularioOrganizacion";
 import { useOperacion } from "@/estado/useOperacion";
 import { hoyEnReferencia } from "@/lib/validacion";
@@ -40,10 +42,17 @@ export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolve
   const archivada = o.archivadaEn !== null;
   const puedeEditar = puedeEjecutar(perfil, "editar-organizacion");
   const puedeArchivar = puedeEjecutar(perfil, "archivar-organizacion");
+  const puedeCambiarEtapa = puedeEjecutar(perfil, "cambiar-etapa");
+  const puedeRegistrarContacto = puedeEjecutar(perfil, "registrar-contacto");
+  const botonEtapa = useRef<HTMLButtonElement>(null);
+  const [cambiandoEtapa, setCambiandoEtapa] = useState(false);
+  // Confirmaciones de las acciones de la ficha (solo tras confirmar el motor).
+  const [avisoLocal, setAvisoLocal] = useState<string | null>(null);
+  const avisoVisible = avisoLocal ?? aviso;
 
   // Foco: título al abrir y tras archivar; botón «Archivar organización» al cancelar la confirmación.
-  const [foco, setFoco] = useState<{ a: "titulo" | "archivar"; n: number }>({ a: "titulo", n: 0 });
-  useEffect(() => (foco.a === "titulo" ? titulo.current : botonArchivar.current)?.focus(), [foco]);
+  const [foco, setFoco] = useState<{ a: "titulo" | "archivar" | "etapa"; n: number }>({ a: "titulo", n: 0 });
+  useEffect(() => ({ titulo, archivar: botonArchivar, etapa: botonEtapa })[foco.a].current?.focus(), [foco]);
 
   return (
     <article aria-labelledby="ficha-titulo" className="hoja mx-auto max-w-2xl px-4 pb-6 pt-7 sm:px-6" data-ficha={o.id}>
@@ -51,11 +60,11 @@ export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolve
       <button type="button" onClick={onVolver} className="boton-secundario mb-4">
         ← Volver al pizarrón
       </button>
-      {aviso && (
-        <p role="status" className="mb-4 rounded-md border-2 border-carbon bg-oliva-claro px-3 py-2 font-medium">
-          {aviso}
-        </p>
-      )}
+      <div role="status" className="empty:hidden">
+        {avisoVisible && (
+          <p className="mb-4 rounded-md border-2 border-carbon bg-oliva-claro px-3 py-2 font-medium">{avisoVisible}</p>
+        )}
+      </div>
       <h2 id="ficha-titulo" ref={titulo} tabIndex={-1} className="break-words text-2xl font-bold">
         {o.nombre}
       </h2>
@@ -98,8 +107,43 @@ export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolve
         </p>
       )}
 
-      {!archivada && (puedeEditar || puedeArchivar) && (
+      {!archivada && (puedeEditar || puedeArchivar || puedeCambiarEtapa || puedeRegistrarContacto) && (
         <div className="mt-6 flex flex-col gap-3 border-t-2 border-carbon/20 pt-5">
+          {puedeRegistrarContacto && (
+            <RegistrarContacto
+              organizacion={o}
+              datos={estado}
+              onRegistrado={() => setAvisoLocal("Contacto registrado. Último contacto: hoy.")}
+            />
+          )}
+          {puedeCambiarEtapa && !cambiandoEtapa && (
+            <button
+              ref={botonEtapa}
+              type="button"
+              onClick={() => {
+                setCambiandoEtapa(true);
+                setAvisoLocal(null);
+              }}
+              className="boton-secundario self-start"
+            >
+              Cambiar etapa
+            </button>
+          )}
+          {puedeCambiarEtapa && cambiandoEtapa && (
+            <CambiarEtapa
+              organizacion={o}
+              datos={estado}
+              onCancelar={() => {
+                setCambiandoEtapa(false);
+                setFoco((f) => ({ a: "etapa", n: f.n + 1 }));
+              }}
+              onCambiada={(etapa) => {
+                setCambiandoEtapa(false);
+                setAvisoLocal(`Etapa cambiada a ${ETAPAS.find((e) => e.id === etapa)!.nombre}.`);
+                setFoco((f) => ({ a: "etapa", n: f.n + 1 }));
+              }}
+            />
+          )}
           {puedeEditar &&
             (o.etapa === "finalizado" ? (
               <p className="rounded-md border-2 border-carbon bg-carbon-claro px-3 py-2 text-sm" data-aviso-finalizado>

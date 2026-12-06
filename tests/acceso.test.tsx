@@ -237,8 +237,14 @@ describe("Fase 3.2 · Acceso local de demostración", () => {
     const antes = guardado();
     // Fase 3.3: se comparan los datos de negocio en pantalla (pizarrón y «Sin contacto»). El panel completo ya no
     // es idéntico entre perfiles porque «Nueva organización» solo se muestra a Operación.
+    // Fase 3.4: «Registrar contacto» (solo Operación) también se excluye: se marcan con `data-accion`.
+    const sinAcciones = (el: Element) => {
+      const copia = el.cloneNode(true) as Element;
+      copia.querySelectorAll("[data-accion]").forEach((n) => n.remove());
+      return copia.innerHTML;
+    };
     const datosEnPantalla = () =>
-      c.querySelector('[aria-labelledby="titulo-sin-contacto"]')!.innerHTML + c.querySelector('[aria-label="Etapas de la relación"]')!.innerHTML;
+      sinAcciones(c.querySelector('[aria-labelledby="titulo-sin-contacto"]')!) + sinAcciones(c.querySelector('[aria-label="Etapas de la relación"]')!);
     const pantalla = datosEnPantalla();
     for (const perfil of ["revisor", "auditor", "operacion"] as const) {
       cerrarSesion(c);

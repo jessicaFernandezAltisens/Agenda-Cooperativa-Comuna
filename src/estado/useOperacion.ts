@@ -15,7 +15,12 @@ import type { Rechazo, ResultadoEjecucion } from "@/motor/tipos";
 import type { ActorId } from "@/config/perfiles";
 import type { Comando, ComandoId, DatosPorComando, RefEntidad } from "@/types/registro";
 
-export type TipoOperacionOrganizacion = "crear-organizacion" | "editar-organizacion" | "archivar-organizacion";
+export type TipoOperacionOrganizacion =
+  | "crear-organizacion"
+  | "editar-organizacion"
+  | "archivar-organizacion"
+  | "cambiar-etapa" // Fase 3.4
+  | "registrar-contacto"; // Fase 3.4
 
 /** Registro existente (con la versión visible al abrir) o registro nuevo (el id se genera con la operación). */
 export type Objetivo = { readonly entidad: RefEntidad; readonly revisionEsperada: number } | "nuevo";
@@ -41,8 +46,18 @@ export interface Operacion {
     objetivo: Objetivo,
     datos: DatosPorComando[T],
   ): ResultadoEjecucion | null;
+  /**
+   * Reenvía EXACTAMENTE el comando pendiente (mismo id, instante y datos), sin recalcular nada.
+   * Fase 3.4: es lo que hace «Probá de nuevo»; así un reintento nunca cambia la fecha ni el id (R-8 queda para la Fase 4).
+   */
+  reintentar(): ResultadoEjecucion | null;
   /** Olvida el estado mostrado (no el comando: un reenvío igual sigue usando el mismo id). */
   limpiar(): void;
+  /**
+   * Abandona el comando pendiente (p. ej. tras un conflicto, para revisar el estado actualizado).
+   * La siguiente confirmación será una operación nueva con id nuevo.
+   */
+  descartar(): void;
 }
 
 export function useOperacion(actor: ActorId): Operacion {
@@ -72,21 +87,42 @@ export function useOperacion(actor: ActorId): Operacion {
           } as unknown as Comando;
           pendiente.current = { firma, comando };
         }
-        const comando = pendiente.current!.comando;
-        setComandoId(comando.id);
-        const r = agenda.ejecutar(comando);
-        if (r.estado === "aplicado") setEstado({ tipo: "aplicada" });
-        else if (r.estado === "fallo-persistencia") setEstado({ tipo: "fallo-guardado", detalle: r.detalle });
-        else if (r.estado === "no-disponible") setEstado({ tipo: "no-disponible", detalle: r.detalle });
-        else setEstado({ tipo: "rechazada", rechazo: r });
-        return r;
+        return ejecutarPendiente();
       } finally {
         enCurso.current = false;
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [agenda, actor],
   );
 
+  function ejecutarPendiente(): ResultadoEjecucion {
+    const comando = pendiente.current!.comando;
+    setComandoId(comando.id);
+    const r = agenda.ejecutar(comando);
+    if (r.estado === "aplicado") setEstado({ tipo: "aplicada" });
+    else if (r.estado === "fallo-persistencia") setEstado({ tipo: "fallo-guardado", detalle: r.detalle });
+    else if (r.estado === "no-disponible") setEstado({ tipo: "no-disponible", detalle: r.detalle });
+    else setEstado({ tipo: "rechazada", rechazo: r });
+    return r;
+  }
+
+  const reintentar = useCallback(() => {
+    if (enCurso.current || !pendiente.current) return null;
+    enCurso.current = true;
+    try {
+      return ejecutarPendiente();
+    } finally {
+      enCurso.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agenda]);
+
   const limpiar = useCallback(() => setEstado({ tipo: "inactiva" }), []);
-  return { estado, comandoId, enviar, limpiar };
+  const descartar = useCallback(() => {
+    pendiente.current = null;
+    setComandoId(null);
+    setEstado({ tipo: "inactiva" });
+  }, []);
+  return { estado, comandoId, enviar, reintentar, limpiar, descartar };
 }

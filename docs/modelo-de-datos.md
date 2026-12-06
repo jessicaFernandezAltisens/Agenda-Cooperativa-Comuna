@@ -470,7 +470,11 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 3.2 · Acceso local y perfiles (`tests/acceso.test.tsx`, jsdom): AC1–AC19 | 19 |
 | **Subtotal hasta la Fase 3.2** | **331** |
 | Fase 3.3 · Gestión de organizaciones (`tests/organizacionesUi.test.tsx`, jsdom, motor integrado): OU1–OU24 | 24 |
-| **Total** | **355**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 3.3** | **355** |
+| Fase 3.4 · Etapas, contacto y calendario (`tests/etapasContacto.test.tsx`, jsdom, motor integrado, `setInterval` simulado): EC1–EC30 | 30 |
+| **Total** | **385**, sin fallos esperados, omitidas ni pendientes |
+
+Fase 3.4: AC13 excluye además de la comparación los elementos de acción marcados con `data-accion` («Registrar contacto», solo para Operación); sigue comprobando que cambiar de perfil no altera los datos de negocio en pantalla. Pruebas de control: se introdujeron 13 regresiones a propósito (sin temporizador, sin liberarlo, sin oyente de foco, recálculo con la pestaña oculta, «hoy» en UTC, Finalizado ofrecido, envío con la misma etapa, reintentos que recalculan fecha o id, éxito antes de confirmar, sin protección ante doble clic, sin gestión del foco, acciones para todos los perfiles) y cada una hizo fallar al menos una de EC1–EC30.
 
 Fase 3.3: en AC13 se compara el contenido de negocio en pantalla (pizarrón y «Sin contacto») en lugar del panel completo, porque «Nueva organización» solo se muestra a Operación; la comprobación (cambiar de perfil no altera los datos) es la misma.
 
@@ -527,7 +531,8 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-14 | El estado base de la semilla (revisión 0) contiene fechas posteriores al primer antecedente: propuestas creadas a −20, −18 y −3 días y siete contactos posteriores a −40 | Bajo: los antecedentes son coherentes entre sí; afecta a una reconstrucción «a una fecha» anterior | **Documentado como limitación de la base sintética** (sección 7.5) | Base sintética sin fecha de corte histórica única; sin eventos inventados | Fase 3 (historial por período, R-15) | Historial por período |
 | R-15 | **Nuevo (Fase 2.7).** El briefing pide historial por registro **y período**; hoy solo existe `historialDeRegistro` | Bajo | Abierto | Añadir una consulta pura por período al construir el historial | Fase 3 | Historial |
 | R-16 | Si el registro técnico de un rechazo falla y se recarga antes de reenviarlo, el comando se vuelve a evaluar (no había resultado permanente) | Bajo: solo con un fallo del almacenamiento | **Abierto**, no cerrado definitivamente | El rechazo se devuelve con `registroPendiente` y la interfaz conserva el id y el borrador para reenviarlo | **Fase 4** (recuperación) | CA-10 (caso límite) |
-| R-17 | **Nuevo (Fase 3.1).** «Hoy» se calcula al renderizar: si la página queda abierta después de medianoche (Montevideo), los días sin contacto no se actualizan hasta el siguiente cambio confirmado o recarga | Bajo | Abierto (sin cambios en la Fase 3.2; cerrar sesión y volver a entrar vuelve a renderizar el pizarrón y recalcula «hoy», pero no es una solución) | Sin temporizador en esta subfase | Fase 3 (pantallas operativas) | «Sin contacto» |
+| R-17 | **Nuevo (Fase 3.1).** «Hoy» se calculaba al renderizar: con la página abierta después de medianoche (Montevideo), los días sin contacto no se actualizaban hasta el siguiente cambio confirmado o recarga | — | **Resuelto (Fase 3.4)** | `CalendarioProvider` (sección 16): un único temporizador por minuto más comprobación al recuperar el foco, al volver a una pestaña oculta y en `pageshow`; usa `agenda.hoy()` (America/Montevideo, reloj inyectable). No escribe ni genera eventos | — | «Sin contacto» |
+| R-20 | **Nuevo (Fase 3.4).** «Registrar contacto» sobre una organización ya contactada hoy genera un evento sin cambio de fecha | Bajo: ruido en el historial | Abierto, aceptado por el modelo (no se cambió la regla) | Si se quiere evitar, decidir si la interfaz lo oculta o avisa cuando la fecha ya es hoy | Pendiente de decisión | Registrar contacto |
 | R-19 | **Nuevo (Fase 3.3).** Las organizaciones archivadas no tienen todavía una vía de consulta en la interfaz: solo se ve su ficha justo después de archivarlas | Bajo: los datos e historial se conservan | Abierto | Llegará con el buscador y los filtros, que esta subfase excluye | Fase 3 (buscador y filtros) | Archivo |
 | R-18 | **Nuevo (Fase 3.2).** La clave de la demo está en el código del cliente (`config/acceso.ts`) y se puede leer en el navegador; el perfil se elige libremente | Aceptado por diseño: es una demostración | Documentado | Aviso visible en la entrada y en el encabezado; los permisos siguen en el motor; sin credenciales ni datos personales reales | Solo si se pide acceso real (fuera del alcance) | Acceso |
 
@@ -619,3 +624,26 @@ Añadidos sin cambiar reglas: `validarCampoOrganizacion` (exporta, campo a campo
 **Decisiones técnicas [T].** Se quitan los espacios de los extremos de los textos (el nombre único ya los ignoraba). El alta y el archivo devuelven a una vista con aviso `role="status"`; la edición vuelve a la ficha. La fecha de último contacto propone «hoy» y limita el selector con `max`. Escape cancela la confirmación de archivo. Una archivada solo se ve en su ficha inmediatamente después de archivarla (R-19).
 
 Riesgos: R-6 y R-7 resueltos en la interfaz; R-19 nuevo; R-17 sigue abierto para la Fase 3; R-8 y R-16, Fase 4; R-4 (una sola sesión de edición) se mantiene: la comprobación previa de nombre usa el estado de esta pestaña y el motor es quien decide.
+
+## 16. Etapas, registro de contacto y calendario de referencia (Fase 3.4)
+
+**Requisitos obligatorios (briefing de la Fase 3.4):** «Cambiar etapa» y «Registrar contacto» solo para Operación y solo en organizaciones activas; nunca Finalizado como destino directo; salidas de Finalizado conservadas (A-2); registrar contacto directo, sin formulario ni fecha, con «hoy» de Montevideo, también en Finalizado y En pausa; «Sin contacto» y contadores recalculados al instante; éxito solo tras confirmar el motor; reintentos con el mismo comando; R-17 resuelto; R-8 y R-16 sin resolver. No se modificó ninguna regla ni el modelo.
+
+| Archivo | Responsabilidad |
+|---|---|
+| `estado/calendario.tsx` | `CalendarioProvider` y `useHoy`: «hoy» compartido (R-17) |
+| `components/organizaciones/CambiarEtapa.tsx` | Panel «Cambiar etapa» en la ficha |
+| `components/organizaciones/RegistrarContacto.tsx` | Acción directa, en la ficha y en cada fila de «Sin contacto» |
+| `components/organizaciones/AvisoOperacion.tsx` | Avisos comunes de fallo, rechazo y conflicto |
+| `estado/useOperacion.ts` | Ahora también `cambiar-etapa` y `registrar-contacto`; nuevos `reintentar()` (reenvía exactamente el comando pendiente) y `descartar()` (abandona la operación tras un conflicto) |
+| `components/layout/ListaSinContacto.tsx`, `FichaOrganizacion.tsx`, `pages/Inicio.tsx` | Integración, avisos `role="status"` y foco |
+
+**Cambio de etapa.** Destinos: las etapas oficiales salvo Finalizado (la estructura del comando lo rechaza igualmente). Se explica que finalizar necesita una solicitud de cierre aprobada por un Revisor, que todavía no está disponible. Desde Finalizado no hay preselección y se puede ir a cualquier destino (A-2); se avisa de que volver exige otro cierre. Elegir la etapa actual no envía nada. La revisión esperada es la versión visible al abrir el panel.
+
+**Registrar contacto.** Un clic envía `registrar-contacto` con `agenda.hoy()` (no el «hoy» mostrado, que puede ir hasta un minuto por detrás) y la versión visible. Tras confirmar: «Contacto registrado», 0 días, etapa intacta, la organización sale de «Sin contacto» si corresponde y el contador baja. Si la fila desaparece, el foco pasa a la acción de la fila siguiente o, si la lista queda vacía, a su título.
+
+**Errores.** Fallo de guardado: nada cambia en pantalla, aviso «No pudimos guardar el contacto/la etapa. Probá de nuevo.» y el botón pasa a «Probá de nuevo», que reenvía el MISMO comando (mismo id, instante y fecha), aunque haya cambiado el día: R-8 queda para la Fase 4. Conflicto: no se sobrescribe; se explica qué versión se esperaba y cuál hay; «Revisá el estado actualizado» descarta la operación y la siguiente confirmación es una operación nueva. Registro técnico pendiente: aviso y reintento con el mismo comando.
+
+**Calendario (R-17) [T].** Un único `setInterval` de 60 s comprueba `agenda.hoy()` y solo vuelve a renderizar si cambió el día. También comprueba al recuperar el foco (`focus`), al volver a ser visible (`visibilitychange`, ignorado mientras la pestaña está oculta) y en `pageshow`. Se monta con el panel (tras el acceso) y se libera al cerrar sesión o desmontar; en StrictMode queda un solo temporizador. Retraso máximo: un minuto. No escribe, no envía comandos, no genera eventos y no sincroniza pestañas.
+
+Riesgos: R-17 resuelto. R-8 y R-16 siguen abiertos (Fase 4). R-20 (nuevo): registrar contacto dos veces el mismo día genera un segundo evento sin cambio de fecha, como R-6 para la edición; el motor lo admite y no se ha cambiado la regla.
