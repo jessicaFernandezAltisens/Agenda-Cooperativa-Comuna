@@ -190,6 +190,21 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
 
 **Límite aceptado:** después de recargar, un rechazo de una sesión anterior se vuelve a evaluar. No puede duplicar efectos (no tuvo ninguno), pero puede dar otro resultado. El borrador y el id conservados tras un fallo viven en memoria y se pierden si se recarga la página. Garantizar el mismo rechazo después de recargar exigiría persistir los rechazos: cambiaría la estructura, añadiría una escritura por rechazo y contradiría D-9. Requiere aprobación y no se recomienda. **Esta limitación sigue pendiente de validación frente al criterio de aceptación 10** (prueba I7).
 
+**Auditoría de la Fase 2.7 (pruebas I-1 a I-9 en `tests/integracion.test.ts`):** el CA-10 se cumple durante la sesión y para todo lo persistido (aplicados y antecedentes de la semilla). **No se cumple tras recargar** en dos casos, que se demuestran con `it.fails`:
+- I-6b: un comando rechazado cuyo requisito se cumple después **se aplica** al reenviarlo con el mismo id y los mismos datos.
+- I-7b: un id rechazado reutilizado con otros datos **se aplica**.
+
+Alternativas (pendientes de decisión):
+
+| Opción | Qué hace | CA-10 | Coste y riesgo |
+|---|---|---|---|
+| A. Mantener la memoria de sesión | Nada | Solo en la sesión. Desviación que habría que aceptar formalmente | Ninguno |
+| A+D. A y política de ids de la interfaz | La interfaz nunca conserva un id rechazado tras recargar, así que no puede reenviarlo | Cumplido en la aplicación, **no en el motor** si alguien envía comandos directamente | Ninguno en el modelo |
+| **B. Persistir los rechazos (recomendada)** | Registrar cada rechazo definitivo (regla, permiso, datos, conflicto) en `antecedentesRechazados`, ya existente, con `sintetico: false`. **No** se registran `id-reutilizado` ni los fallos de persistencia. No cambian entidades, eventos ni revisión global | **Cumplido** también tras recargar | Cambio de modelo (tipo y validador de `sintetico`) y una escritura por rechazo: revisa D-9. Si esa escritura falla, el rechazo se queda en memoria de sesión, como hoy |
+| C. Nueva clave de almacenamiento | Un registro aparte de ids rechazados | Cumplido | Rompe la clave única aprobada: **descartada** |
+
+La tensión con «rechazar sin modificar el estado»: B no modifica el estado confirmado de negocio (entidades, eventos ni revisión), pero sí escribe la instantánea para guardar el antecedente. El CA-10 exige que no haya escrituras cuando cambian los datos de un id ya registrado, y B lo respeta: `id-reutilizado` no escribe.
+
 ### 6.2 Motor de reglas: infraestructura (Fase 2.1)
 
 `src/motor/`. No depende de la interfaz ni de librerías externas.
@@ -412,7 +427,8 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 2.4 · Propuestas (`tests/propuestas.test.ts`): PC1–PC21 y AC (caso de aceptación) | 22 |
 | Fase 2.5 · Solicitudes (`tests/solicitudes.test.ts`): SL1–SL23 y casos de aceptación A–E | 28 |
 | Fase 2.6 · Semilla (`tests/semilla.test.ts`): SE1–SE25 y FS (Federación con la semilla real) | 26 |
-| **Total** | **240** |
+| Fase 2.7 · Integración (`tests/integracion.test.ts`): auditoría histórica AH1–AH5, idempotencia I-1–I-9 (I-6b e I-7b con `it.fails`: CA-10 no cumplido tras recargar), matriz de permisos PM1–PM3 (10 comandos × 3 perfiles), transiciones TR1–TR2, persistencia y semilla PE1–PE4, casos integrales CI-1–CI-6 | 40 |
+| **Total** | **280** (2 de ellas fallos esperados con `it.fails`) |
 
 Fase 2.4: O26 se adaptó de nuevo porque `crear-propuesta` ya tiene regla. Ahora comprueba `decidir-solicitud` y `crear-solicitud`, que siguen pendientes (Fase 2.5).
 
@@ -443,17 +459,22 @@ npm ci && npm run build && npm test
 
 Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de corrección), P-3 (cierre = paso a Finalizado autorizado; A-4, Fase 1.4), P-4 (localidad opcional) y P-5 (exportación en CSV).
 
-| Riesgo | Descripción |
-|---|---|
-| R-1 | Formato v2: `crear-propuesta` y `decidir-solicitud` exigen claves nuevas, y las decisiones de solicitud exigen `motivo`, sin cambiar `schemaVersion`. No requiere migración porque la app nunca ha escrito una copia (no hay semilla ni pantallas que llamen a `guardarEstado`). Cualquier copia v2 o v1 anterior escrita a mano sin esas claves se rechazaría entera; no se reparan con valores inventados |
-| R-2 | **Resuelto (Fase 1.5).** El evento de ajuste o cierre conserva exactamente `Solicitud.motivo` |
-| R-3 | Idempotencia de los rechazos en uso tras recargar: implementada según la sección 6.1. El límite sigue **pendiente de validación frente al criterio de aceptación 10** |
-| R-5 | **Resuelto (Fase 2.3)**: el motor rechaza la edición, el cambio de etapa y el registro de contacto sobre organizaciones archivadas (sección 6.3) |
-| R-9 | Una propuesta pendiente de una organización archivada ya no puede decidirse (R-5 se extiende a las operaciones comerciales). Su antecedente sigue consultable. Si hiciera falta registrar la respuesta tras archivar, requiere decisión. (Las solicitudes, en cambio, sí pueden rechazarse: sección 6.6) |
-| R-11 | Una solicitud pendiente queda obsoleta en cuanto la organización cambia (por ejemplo, al registrar contacto), y aprobarla devuelve `conflicto-version`. El Revisor debe rechazarla y Operación crear otra. El modelo no prevé retirar una solicitud propia |
-| R-10 | Una propuesta aceptada es final: el modelo no prevé una nueva revisión ni la retirada. Cualquier cambio posterior requeriría ampliar el modelo |
-| R-12 | La interfaz todavía no llama a `inicializarAlmacen`: la pantalla de inicio lee la clave directamente y el motor, sin clave, parte de un estado vacío en memoria. En la Fase 3 hay que inicializar antes de crear el motor, y no crearlo si el resultado es `fallo-guardado` o `no-utilizable` |
-| R-8 | `registrar-contacto` lleva la fecha en el comando y debe ser «hoy». Si un fallo de persistencia se reintenta con el mismo id después de medianoche (Montevideo), el reintento se rechaza (`regla-incumplida`): la interfaz deberá emitir un comando nuevo con la fecha del día |
-| R-6 | Una edición con los mismos valores genera un evento sin cambios reales. El modelo lo admite; rechazarla sería una regla nueva |
-| R-7 | El modelo admite `localidad: ""`; la interfaz debe enviar `null` cuando no haya localidad. Que `contactoRol` sea un rol y no un nombre personal no se puede comprobar automáticamente |
-| R-4 | D-10 (pestañas) pospuesta. El motor trabaja sobre su estado confirmado en memoria: si otra pestaña guarda entretanto, la siguiente escritura de esta pestaña la sustituiría sin detectarlo. La revisión esperada solo protege frente al estado que conoce cada pestaña |
+### 11.1 Registro de riesgos (actualizado en la Fase 2.7)
+
+| Riesgo | Descripción | Impacto | Estado | Decisión técnica | Fase prevista | CA |
+|---|---|---|---|---|---|---|
+| R-1 | Formato v2: `crear-propuesta` y `decidir-solicitud` exigen claves nuevas y la decisión de solicitud exige `motivo`, sin cambiar `schemaVersion` | Bajo: la app nunca escribió copias antes de la Fase 1.4 | **Cerrado** | Sin migración; las copias manuales antiguas se rechazan enteras, sin rellenar valores | — | — |
+| R-2 | Motivo del ajuste distinto del de la solicitud | — | **Resuelto (Fase 1.5)** | El evento conserva exactamente `Solicitud.motivo` | — | — |
+| R-3 | Idempotencia de los rechazos en uso tras recargar. En la sesión se cumple (I-1 a I-9). **Tras recargar, un id rechazado se reevalúa**: si su requisito ya se cumple, **se aplica** (I-6b), y si se reutiliza con otros datos, **también se aplica** (I-7b) | **Alto**: incumple el CA-10 a nivel de motor. Dentro de la aplicación solo se alcanza reenviando un id tras recargar, y la interfaz no lo conserva | **Abierto: requiere decisión** (sección 6.1, alternativas) | Hoy: memoria de sesión (D-9). Recomendada: persistir los rechazos en `antecedentesRechazados` (cambio de modelo) | Decisión antes de la Fase 3 | CA-10 |
+| R-4 | Varias pestañas: el motor trabaja sobre su estado en memoria; si otra pestaña guarda entretanto, la siguiente escritura la sustituye sin detectarlo | Medio en uso con varias pestañas; nulo en una sesión de edición | **Aceptado** como limitación de una demo de una sola sesión de edición | D-10 pospuesta; sin exclusión entre dispositivos [B] | Fuera del alcance actual | — |
+| R-5 | Modificaciones ordinarias sobre organizaciones archivadas | — | **Resuelto (Fase 2.3)** | Rechazadas en el motor (sección 6.3) | — | — |
+| R-6 | Una edición (o corrección) con los mismos valores genera un evento sin cambios reales | Bajo: ruido en el historial | Abierto, aceptado por el modelo | El motor lo admite; la interfaz no enviará ediciones sin cambios | Fase 3 | — |
+| R-7 | `localidad: ""` es admitida; que `contactoRol` sea un rol no se puede verificar | Bajo | Abierto | La interfaz enviará `null` sin localidad y orientará a escribir un rol | Fase 3 | — |
+| R-8 | `registrar-contacto` lleva la fecha y debe ser «hoy»: un reintento tras un fallo de guardado después de medianoche (Montevideo) se rechaza | Bajo | Abierto | La interfaz emitirá un comando nuevo con la fecha del día | Fase 4 | CA-10 (reintento con el mismo id) |
+| R-9 | Una propuesta pendiente de una organización archivada no puede decidirse (las solicitudes sí pueden rechazarse) | Bajo | Aceptado [T] | Protección del archivo lógico | Solo si se pide registrar respuestas tras archivar | — |
+| R-10 | Una propuesta aceptada es final: sin nueva revisión ni retirada | Bajo | Aceptado (modelo) | — | Solo si se amplía el modelo | — |
+| R-11 | Una solicitud pendiente queda obsoleta si la organización cambia por cualquier motivo, incluido un contacto registrado (aprobarla da `conflicto-version`) | Medio en el flujo de trabajo | Aceptado | El Revisor la rechaza y Operación crea otra; el modelo no prevé retirarla | Fase 3: la interfaz explicará el conflicto | — |
+| R-12 | La interfaz todavía no usa `inicializarAlmacen`: el inicio lee la clave directamente y el motor, sin clave, parte de un estado vacío | **Alto para la Fase 3** | Abierto | Inicializar antes de crear el motor; no crearlo si el resultado es `fallo-guardado` o `no-utilizable` | Fase 3 | Carga inicial |
+| R-13 | **Nuevo (Fase 2.7).** Operación puede **editar directamente una organización en Finalizado** sin Revisor: el ajuste deja de ser obligatorio y la edición invalida los ajustes pendientes (`conflicto-version`) | Medio: debilita el cierre que decide el Revisor | **Abierto: requiere decisión** (A-11 nunca se decidió) | Opciones: (a) mantener; (b) en Finalizado, solo correcciones mediante solicitud (`editar-organizacion` rechazado) | Decisión antes de la Fase 3 | Cierres y correcciones |
+| R-14 | **Nuevo (Fase 2.7).** El estado base de la semilla (revisión 0) contiene fechas posteriores al primer antecedente: propuestas creadas a −20, −18 y −3 días y siete contactos posteriores a −40 | Bajo: los antecedentes son coherentes entre sí; afecta a una reconstrucción «a una fecha» anterior | Abierto, documentado | Consecuencia de A-10: el estado base es el punto de partida en el orden de las revisiones, no en el tiempo. Corrección mínima propuesta: documentarlo y que el historial por período trate la revisión 0 como «datos iniciales sin fecha de corte» | Fase 3 (historial) | Historial por período |
+| R-15 | **Nuevo (Fase 2.7).** El briefing pide historial por registro **y período**; hoy solo existe `historialDeRegistro` | Bajo | Abierto | Añadir una consulta pura por período al construir el historial | Fase 3 | Historial |
