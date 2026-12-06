@@ -20,7 +20,7 @@ Estado: **Fase 1.4, modelo consolidado, pendiente de aprobación**. Solo tipos, 
 | A-10 | El estado base no tiene comandos de creación (versión 1, sin eventos); los comandos históricos solo explican antecedentes y no se vuelven a ejecutar al cargar | [B] antecedentes · [I] estado base |
 | A-21 | Hay **tres motivos distintos** (sección 3): el de los cambios solicitados (obligatorio), el de la decisión de la solicitud (opcional) y el del evento de ajuste (obligatorio, el de la corrección). El motivo de rechazo comercial sigue siendo opcional | [B] conservar los motivos · [I] obligatoriedad |
 
-Decisiones técnicas: se mantienen D-1 (clave), D-2 (prefijos actuales), D-3 (revisión esperada = versión del registro; ver sección 6), D-4 (centésimos), D-5 (zona horaria), D-9 (los rechazos en uso no se persisten) y D-11 (estructura actual). Se descartan D-6 (las revisiones siguen dentro de la propuesta), D-7 (se mantiene `antecedentesRechazados`) y D-8 (sin huella persistida; sección 6). Se pospone D-10 (sincronización entre pestañas; no es obligatoria). D-12: semilla de la sección 7.
+Decisiones técnicas: se mantienen D-1 (clave), D-2 (prefijos actuales), D-3 (revisión esperada = versión del registro; ver sección 6), D-4 (centésimos), D-5 (zona horaria) y D-11 (estructura actual). **D-9 revisada en la Fase 2.7.1 (R-3, opción B autorizada):** los rechazos definitivos de comandos identificables se registran en `antecedentesRechazados` (sección 6.1). Se descartan D-6 (las revisiones siguen dentro de la propuesta), D-7 (se mantiene `antecedentesRechazados`) y D-8 (sin huella persistida; sección 6). Se pospone D-10 (sincronización entre pestañas; no es obligatoria). D-12: semilla de la sección 7.
 
 Los perfiles son de demostración y **no son seguridad real**.
 
@@ -115,7 +115,7 @@ Una sola infracción invalida la copia **entera**: no se escribe nada ni se sust
 | Propuestas | Al menos una revisión; números 1…N encadenados; solo la última puede no estar rechazada; decisión completa y coherente con su estado; registra un Revisor distinto del creador; importe en centésimos enteros ≥ 0 |
 | Solicitudes | Cambios solo en campos autorizados; versión de partida ≤ versión actual; decide un Revisor distinto del creador; motivo de la decisión `null` si está pendiente, y `null` o texto no vacío si está decidida |
 | Comandos aplicados | Comando completo; **perfil autorizado** para su tipo (`config/permisos.ts`); registro objetivo del tipo correcto; **datos admitidos** por su tipo (sección 4.2); al menos un evento; revisiones consecutivas que terminan en la revisión global |
-| Antecedentes rechazados | Solo forma básica: id único, tipo y actor de catálogo, referencia bien formada, código de rechazo, `sintetico: true` y sin eventos. **Pueden documentar una operación inválida** (perfil no autorizado, datos nulos, registro inexistente) sin invalidar la copia |
+| Antecedentes rechazados | Registro técnico, no estado de negocio. Forma básica del comando, id único, código de catálogo distinto de `id-reutilizado`, detalle y `sintetico` booleano. Con `sintetico: false` (registrado en uso) se exige además `registradoEn`. `conflicto` solo con `conflicto-version`. Sin eventos. **Pueden documentar una operación inválida** sin invalidar la copia |
 | Eventos | Campos completos; incluidos en los `eventoIds` de su comando; mismo actor y su perfil; `versionNueva = versionAnterior + 1`; estados anterior y nuevo con su id y versión; misma revisión global que su comando; si tienen solicitud, debe estar aprobada y llevar motivo; versiones encadenadas por registro hasta la versión actual |
 
 | Historial | El último `estadoNuevo` de cada registro es **idéntico** al registro actual (comparación estructural, no solo de versión). `revisionEsperada` del comando = `versionAnterior` del evento sobre su objetivo (0 en las creaciones) |
@@ -188,7 +188,7 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
 2. Los rechazos y conflictos se registran en memoria durante la sesión. Los fallos de persistencia no se registran nunca, para no bloquear los reintentos legítimos.
 3. Política de ids en la interfaz: se genera un id al abrir el formulario. Se conserva, junto con el borrador y el estado anterior, **solo** tras un fallo de persistencia. Tras un rechazo o un conflicto, cualquier nuevo intento (borrador corregido o revisión actualizada) usa un id nuevo.
 
-**Límite aceptado:** después de recargar, un rechazo de una sesión anterior se vuelve a evaluar. No puede duplicar efectos (no tuvo ninguno), pero puede dar otro resultado. El borrador y el id conservados tras un fallo viven en memoria y se pierden si se recarga la página. Garantizar el mismo rechazo después de recargar exigiría persistir los rechazos: cambiaría la estructura, añadiría una escritura por rechazo y contradiría D-9. Requiere aprobación y no se recomienda. **Esta limitación sigue pendiente de validación frente al criterio de aceptación 10** (prueba I7).
+**Límite aceptado:** después de recargar, un rechazo de una sesión anterior se vuelve a evaluar. No puede duplicar efectos (no tuvo ninguno), pero puede dar otro resultado. El borrador y el id conservados tras un fallo viven en memoria y se pierden si se recarga la página. Garantizar el mismo rechazo después de recargar exigiría persistir los rechazos: cambiaría la estructura, añadiría una escritura por rechazo y contradiría D-9. Requiere aprobación y no se recomienda. **R-3 resuelto en la Fase 2.7.1 con la opción B (más abajo).** Lo que sigue es el análisis de la Fase 2.7 que llevó a esa decisión.
 
 **Auditoría de la Fase 2.7 (pruebas I-1 a I-9 en `tests/integracion.test.ts`):** el CA-10 se cumple durante la sesión y para todo lo persistido (aplicados y antecedentes de la semilla). **No se cumple tras recargar** en dos casos, que se demuestran con `it.fails`:
 - I-6b: un comando rechazado cuyo requisito se cumple después **se aplica** al reenviarlo con el mismo id y los mismos datos.
@@ -204,6 +204,31 @@ Alternativas (pendientes de decisión):
 | C. Nueva clave de almacenamiento | Un registro aparte de ids rechazados | Cumplido | Rompe la clave única aprobada: **descartada** |
 
 La tensión con «rechazar sin modificar el estado»: B no modifica el estado confirmado de negocio (entidades, eventos ni revisión), pero sí escribe la instantánea para guardar el antecedente. El CA-10 exige que no haya escrituras cuando cambian los datos de un id ya registrado, y B lo respeta: `id-reutilizado` no escribe.
+
+#### Resolución (Fase 2.7.1): opción B, D-9 revisada
+
+**Compatibilidad**, distinguiendo el **estado de negocio confirmado** (organizaciones, propuestas, solicitudes, eventos, comandos aplicados y revisión global) del **registro técnico de resultados** (`antecedentesRechazados`):
+- **CA-10, cumplido.** Un mismo id con los mismos datos da un solo efecto y el mismo resultado, también tras recargar. Con otros datos se rechaza sin escritura.
+- **CA-11, cumplido.** Un rechazo conserva íntegro el estado de negocio confirmado y devuelve la condición que falló: código, detalle y, en un conflicto, las versiones.
+
+**Cambio de modelo (autorizado y mínimo).** `AntecedenteRechazado.sintetico` pasa a ser booleano: `true` para la semilla, `false` para rechazos registrados en uso, que además exigen `registradoEn`. Se añade `conflicto` opcional, solo con `conflicto-version`, para devolver el mismo resultado. Sin nuevas claves ni colecciones.
+
+| Resultado de `ejecutar` | Escrituras de negocio | Escrituras técnicas | ¿Se recuerda? |
+|---|---|---|---|
+| `aplicado` (primera vez) | 1 | 0 | Persistido |
+| `aplicado` repetido (mismo id y datos) | 0 | 0 | — |
+| Rechazo definitivo de un comando identificable (primera vez) | 0 | **1** | Persistido (`sintetico: false`) |
+| Rechazo repetido (mismo id y datos), en la sesión o tras recargar | 0 | 0 | Mismo resultado, sin reevaluar el negocio |
+| `id-reutilizado` (mismo id, otros datos) | 0 | 0 | **No se registra** |
+| Rechazo de un comando **no identificable** (forma básica inválida: actor, tipo o id desconocidos…) | 0 | 0 | Solo en la sesión |
+| `fallo-persistencia` de una operación | 0 (1 intento fallido) | 0 | No: se reintenta con el mismo id |
+| Rechazo cuyo **registro técnico falla** al guardarse | 0 | 0 (1 intento fallido) | En la sesión, con `registroPendiente` |
+| Reenvío de ese mismo comando | 0 | 1 si ahora se guarda | Reintenta **solo el registro**, sin reevaluar |
+| `no-disponible` (copia no utilizable) | 0 | 0 | — |
+
+- **Fallo al registrar un rechazo:** el resultado de negocio se devuelve igual, con `registroPendiente: { detalle }`. El error no se oculta y el resultado no se presenta como permanente. La interfaz conserva el borrador y el id y lo reenvía. El motor reintenta solo el registro, aunque las condiciones de negocio hayan cambiado. Mientras está pendiente, el mismo id con otros datos da `id-reutilizado`.
+- **Límite residual (R-16):** si se recarga **antes** de que el registro pendiente llegue a guardarse, no existe resultado permanente y el comando se vuelve a evaluar (N11). Solo ocurre cuando el almacenamiento falla.
+- **Consecuencias de D-9 revisada:** cada rechazo definitivo hace una escritura y la colección de antecedentes crece con el uso. Los rechazos no generan eventos ni cuentan en la revisión global. La semilla conserva su antecedente sintético.
 
 ### 6.2 Motor de reglas: infraestructura (Fase 2.1)
 
@@ -238,7 +263,7 @@ Secuencia de `ejecutar`:
 | Resultado de `ejecutar` | ¿Definitivo? | ¿Se recuerda? |
 |---|---|---|
 | `aplicado` | Sí | Persistido |
-| `rechazado` (regla, permiso, datos, conflicto) | Sí | En la sesión (`id-reutilizado` no sustituye un resultado ya registrado) |
+| `rechazado` (regla, permiso, datos, conflicto) | Sí | **Persistido** si el comando es identificable (Fase 2.7.1); si no, en la sesión. `id-reutilizado` no se registra ni sustituye un resultado existente |
 | `fallo-persistencia` | **No** | No: el estado confirmado no cambia y el mismo id se puede reintentar |
 | `no-disponible` | — | La copia guardada no es utilizable: el motor no ejecuta ni escribe |
 
@@ -257,6 +282,9 @@ Solo Operación (`config/permisos.ts`). Revisor y Auditor reciben `sin-permiso` 
 - Un nombre repetido se rechaza con `regla-incumplida`. Un dato fuera de catálogo, vacío o con fecha futura se rechaza con `datos-invalidos`.
 - `organizacionesActivas` (`lib/consultas.ts`) excluye las archivadas de las consultas activas. No hay desarchivado: no está en el modelo.
 - La edición no toca propuestas comerciales, decisiones ni correcciones confirmadas: solo la organización, y su historial anterior queda intacto en los eventos.
+- **R-13, resuelto (Fase 2.7.1):** `editar-organizacion` se rechaza sobre una organización en **Finalizado** (`regla-incumplida`). Sus campos editables solo se corrigen con una solicitud de ajuste aprobada por un Revisor distinto del creador, y la etapa sigue en Finalizado. No se amplió a otros comandos. Hay dos vías que siguen abiertas por decisiones aprobadas:
+  - `registrar-contacto` en Finalizado: solo fija la fecha de hoy.
+  - Salir de Finalizado con `cambiar-etapa` (A-2) y editar después: queda trazado y volver a Finalizado exige otro cierre del Revisor.
 - **R-5, resuelto (Fase 2.3), decisión técnica** de protección del archivo lógico, no requisito literal del briefing: una organización archivada no admite `editar-organizacion`, `cambiar-etapa` ni `registrar-contacto` (`regla-incumplida`). Su historial y sus referencias se conservan. No hay desarchivado.
 
 ### 6.4 Etapas, seguimiento y registro de contacto (Fase 2.3)
@@ -376,6 +404,13 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 - **Ids de la semilla** [T]: fijos y legibles con el prefijo del modelo (`org_semilla_01`…`10`, `prp_semilla_01/02/10`, `rpc_semilla_NN_1`, `sol_semilla_cierre_07`, `sol_semilla_ajuste_07`, `sol_semilla_correccion_04`, `cmd_semilla_1`…`6`, `evt_semilla_01`…`06`). Cumplen el formato validado; los registros creados durante el uso siguen usando UUID.
 - **Datos de ejemplo**: todos los nombres llevan «(ejemplo)». Contactos por rol, sin nombres de personas. No se incluye el ciclo de formación abierto de la cooperativa.
 - **Resultado en la generación**: 10 activas (Consulta 2 · Propuesta enviada 3 · Trabajo en curso 2 · Finalizado 2 · En pausa 1). «Sin contacto»: Gremial (35), Gráficos (20) y Federación (18). El escenario narrativo del briefing menciona dos, pero el catálogo y los límites dan tres: se respetan las reglas sin forzar datos.
+- **R-14, cronología** (Fase 2.7.1): la semilla **no es una reconstrucción cronológica** desde el primer antecedente. El catálogo inicial es una **base sintética sin fecha de corte histórica única**, y se distinguen cuatro cosas:
+  - **Registros iniciales** (revisión 0, sin eventos): 9 organizaciones y 3 propuestas, más la organización 7 antes de su cierre. Sus fechas (contactos y creación de propuestas, hasta 3 días antes de la generación) describen la situación al generar, aunque sean posteriores al primer antecedente.
+  - **Antecedentes confirmados**: los 5 comandos aplicados (revisiones 1 a 5), de 40 a 6 días antes, en orden.
+  - **Eventos de dominio**: los 6 eventos de esos comandos. Solo cambian la organización 7 y las tres solicitudes.
+  - **Antecedentes rechazados**: el comando 6 (`sintetico: true`), sin evento.
+
+  No se inventan eventos para completar fechas. El historial por período (R-15) deberá tratar la revisión 0 como «datos iniciales sin fecha de corte».
 - **Inicialización**: sin clave → `sembrado`, con una escritura. Clave válida, incluidas listas vacías → `existente`, sin escribir. Clave inválida, truncada, desconocida o v1 → `no-utilizable`, sin escribir ni regenerar. Fallo del guardado inicial → `fallo-guardado`: no hay estado confirmado, la clave sigue ausente y se puede reintentar. No se usa `localStorage.clear()` ni se tocan otras claves.
 
 ## 8. Permisos
@@ -428,7 +463,10 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 2.5 · Solicitudes (`tests/solicitudes.test.ts`): SL1–SL23 y casos de aceptación A–E | 28 |
 | Fase 2.6 · Semilla (`tests/semilla.test.ts`): SE1–SE25 y FS (Federación con la semilla real) | 26 |
 | Fase 2.7 · Integración (`tests/integracion.test.ts`): auditoría histórica AH1–AH5, idempotencia I-1–I-9 (I-6b e I-7b con `it.fails`: CA-10 no cumplido tras recargar), matriz de permisos PM1–PM3 (10 comandos × 3 perfiles), transiciones TR1–TR2, persistencia y semilla PE1–PE4, casos integrales CI-1–CI-6 | 40 |
-| **Total** | **280** (2 de ellas fallos esperados con `it.fails`) |
+| Fase 2.7.1 · Correcciones (`tests/correcciones.test.ts`): R-3 N1–N11 y R-13 N12–N15 | 15 |
+| **Total** | **295**, sin fallos esperados, omitidas ni pendientes |
+
+Fase 2.7.1: I-6b e I-7b dejaron de ser `it.fails` porque R-3 está corregido. Los contadores de escrituras de las pruebas (`tests/apoyoMotor.ts` y el `localStorage` simulado de `integracion.test.ts`) cuentan las escrituras de **negocio**; las técnicas se cuentan aparte. «Estado intacto» se comprueba con `esperarNegocioIntacto`, que exige el negocio idéntico y, si no se registró ningún rechazo, el mismo objeto. Los títulos de I7, I-5 y PE1 se actualizaron porque describían el comportamiento anterior a la D-9 revisada.
 
 Fase 2.4: O26 se adaptó de nuevo porque `crear-propuesta` ya tiene regla. Ahora comprueba `decidir-solicitud` y `crear-solicitud`, que siguen pendientes (Fase 2.5).
 
@@ -465,7 +503,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 |---|---|---|---|---|---|---|
 | R-1 | Formato v2: `crear-propuesta` y `decidir-solicitud` exigen claves nuevas y la decisión de solicitud exige `motivo`, sin cambiar `schemaVersion` | Bajo: la app nunca escribió copias antes de la Fase 1.4 | **Cerrado** | Sin migración; las copias manuales antiguas se rechazan enteras, sin rellenar valores | — | — |
 | R-2 | Motivo del ajuste distinto del de la solicitud | — | **Resuelto (Fase 1.5)** | El evento conserva exactamente `Solicitud.motivo` | — | — |
-| R-3 | Idempotencia de los rechazos en uso tras recargar. En la sesión se cumple (I-1 a I-9). **Tras recargar, un id rechazado se reevalúa**: si su requisito ya se cumple, **se aplica** (I-6b), y si se reutiliza con otros datos, **también se aplica** (I-7b) | **Alto**: incumple el CA-10 a nivel de motor. Dentro de la aplicación solo se alcanza reenviando un id tras recargar, y la interfaz no lo conserva | **Abierto: requiere decisión** (sección 6.1, alternativas) | Hoy: memoria de sesión (D-9). Recomendada: persistir los rechazos en `antecedentesRechazados` (cambio de modelo) | Decisión antes de la Fase 3 | CA-10 |
+| R-3 | Idempotencia de los rechazos tras recargar | — | **Resuelto (Fase 2.7.1)** | Opción B: rechazos definitivos registrados en `antecedentesRechazados`; D-9 revisada (sección 6.1) | — | CA-10, CA-11 |
 | R-4 | Varias pestañas: el motor trabaja sobre su estado en memoria; si otra pestaña guarda entretanto, la siguiente escritura la sustituye sin detectarlo | Medio en uso con varias pestañas; nulo en una sesión de edición | **Aceptado** como limitación de una demo de una sola sesión de edición | D-10 pospuesta; sin exclusión entre dispositivos [B] | Fuera del alcance actual | — |
 | R-5 | Modificaciones ordinarias sobre organizaciones archivadas | — | **Resuelto (Fase 2.3)** | Rechazadas en el motor (sección 6.3) | — | — |
 | R-6 | Una edición (o corrección) con los mismos valores genera un evento sin cambios reales | Bajo: ruido en el historial | Abierto, aceptado por el modelo | El motor lo admite; la interfaz no enviará ediciones sin cambios | Fase 3 | — |
@@ -475,6 +513,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-10 | Una propuesta aceptada es final: sin nueva revisión ni retirada | Bajo | Aceptado (modelo) | — | Solo si se amplía el modelo | — |
 | R-11 | Una solicitud pendiente queda obsoleta si la organización cambia por cualquier motivo, incluido un contacto registrado (aprobarla da `conflicto-version`) | Medio en el flujo de trabajo | Aceptado | El Revisor la rechaza y Operación crea otra; el modelo no prevé retirarla | Fase 3: la interfaz explicará el conflicto | — |
 | R-12 | La interfaz todavía no usa `inicializarAlmacen`: el inicio lee la clave directamente y el motor, sin clave, parte de un estado vacío | **Alto para la Fase 3** | Abierto | Inicializar antes de crear el motor; no crearlo si el resultado es `fallo-guardado` o `no-utilizable` | Fase 3 | Carga inicial |
-| R-13 | **Nuevo (Fase 2.7).** Operación puede **editar directamente una organización en Finalizado** sin Revisor: el ajuste deja de ser obligatorio y la edición invalida los ajustes pendientes (`conflicto-version`) | Medio: debilita el cierre que decide el Revisor | **Abierto: requiere decisión** (A-11 nunca se decidió) | Opciones: (a) mantener; (b) en Finalizado, solo correcciones mediante solicitud (`editar-organizacion` rechazado) | Decisión antes de la Fase 3 | Cierres y correcciones |
-| R-14 | **Nuevo (Fase 2.7).** El estado base de la semilla (revisión 0) contiene fechas posteriores al primer antecedente: propuestas creadas a −20, −18 y −3 días y siete contactos posteriores a −40 | Bajo: los antecedentes son coherentes entre sí; afecta a una reconstrucción «a una fecha» anterior | Abierto, documentado | Consecuencia de A-10: el estado base es el punto de partida en el orden de las revisiones, no en el tiempo. Corrección mínima propuesta: documentarlo y que el historial por período trate la revisión 0 como «datos iniciales sin fecha de corte» | Fase 3 (historial) | Historial por período |
+| R-13 | Edición directa de una organización en Finalizado sin Revisor | — | **Resuelto (Fase 2.7.1)** | `editar-organizacion` rechazado en Finalizado; ajuste por solicitud. Siguen abiertas, por decisiones aprobadas, `registrar-contacto` (solo fecha de hoy) y la salida por A-2 (trazada) | — | Cierres y correcciones |
+| R-14 | El estado base de la semilla (revisión 0) contiene fechas posteriores al primer antecedente: propuestas creadas a −20, −18 y −3 días y siete contactos posteriores a −40 | Bajo: los antecedentes son coherentes entre sí; afecta a una reconstrucción «a una fecha» anterior | **Documentado (Fase 2.7.1)**; se cierra con R-15 | Consecuencia de A-10: el estado base es el punto de partida en el orden de las revisiones, no en el tiempo. Corrección mínima propuesta: documentarlo y que el historial por período trate la revisión 0 como «datos iniciales sin fecha de corte» | Fase 3 (historial) | Historial por período |
 | R-15 | **Nuevo (Fase 2.7).** El briefing pide historial por registro **y período**; hoy solo existe `historialDeRegistro` | Bajo | Abierto | Añadir una consulta pura por período al construir el historial | Fase 3 | Historial |
+| R-16 | **Nuevo (Fase 2.7.1).** Si el registro técnico de un rechazo falla y se recarga antes de reenviarlo, el comando se vuelve a evaluar (no había resultado permanente) | Bajo: solo con un fallo del almacenamiento | Aceptado, documentado | El rechazo se devuelve con `registroPendiente` y la interfaz conserva el id y el borrador para reenviarlo | Fase 3 (aviso en la interfaz) | CA-10 (caso límite) |

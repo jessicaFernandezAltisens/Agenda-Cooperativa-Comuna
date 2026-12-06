@@ -10,7 +10,7 @@ import { crearMotor, type Motor } from "@/motor/motor";
 import { REGLAS } from "@/motor/reglas";
 import { relojFijo, type Reloj } from "@/motor/reloj";
 import type { PersistenciaV2 } from "@/types/persistencia";
-import { adaptadorEnMemoria } from "./apoyoMotor";
+import { adaptadorEnMemoria, esperarNegocioIntacto } from "./apoyoMotor";
 import { copiaV2, HOY, type Copia } from "./fixtures";
 
 const INSTANTE = "2026-12-04T15:00:00.000Z"; // mediodía en Montevideo del día de referencia
@@ -208,7 +208,7 @@ describe("Fase 2.2 · Editar organización", () => {
       codigo: "conflicto-version",
       conflicto: { versionEsperada: 3, versionActual: 1 },
     });
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
     expect(registro.intentos).toBe(0);
   });
 
@@ -290,7 +290,7 @@ describe("Fase 2.2 · Permisos, doble envío y persistencia", () => {
     const antes = motor.estado();
     adaptador.fallarProximas(1);
     expect(motor.ejecutar(crear("cmd_o25")).estado).toBe("fallo-persistencia");
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
     expect(org(motor, "org_nueva")).toBeUndefined();
     expect(JSON.parse(adaptador.crudo()!)).toEqual(copiaV2());
     expect(motor.ejecutar(crear("cmd_o25")).estado).toBe("aplicado");

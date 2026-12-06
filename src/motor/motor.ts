@@ -16,18 +16,23 @@
  *  11. Una sola escritura mediante el adaptador.
  *  12. Confirmación (estado en memoria, suscriptores y resultado) SOLO si la escritura fue correcta.
  *
- * Idempotencia (R-3, aprobada en la Fase 1.6):
- * - Aplicados y antecedentes rechazados: resultado persistido; se mantiene después de recargar.
- * - Rechazos y conflictos en uso: se recuerdan en memoria durante la sesión. Después de recargar se
- *   vuelven a evaluar (limitación documentada, pendiente de validar contra el criterio de aceptación 10).
- * - Fallo de persistencia: no es un resultado definitivo. No se recuerda; el estado confirmado no cambia y
- *   el mismo id puede reintentarse.
- * - Mismo id con otros datos y un resultado registrado: `id-reutilizado`, sin escritura.
+ * Idempotencia (R-3; opción B autorizada en la Fase 2.7.1, D-9 revisada):
+ * - Aplicados: resultado persistido (`comandosAplicados` + eventos).
+ * - Rechazos DEFINITIVOS (regla, permiso, datos, conflicto) de comandos IDENTIFICABLES: se registran UNA vez
+ *   en `antecedentesRechazados` (`sintetico: false`). Es un registro técnico de resultados: no cambia
+ *   organizaciones, propuestas, solicitudes, eventos ni la revisión global (estado de negocio). Tras recargar,
+ *   el mismo id devuelve el mismo rechazo, aunque las condiciones de negocio hayan cambiado.
+ * - Si ese registro no se puede guardar: el rechazo se devuelve con `registroPendiente` y se recuerda en la
+ *   sesión; reenviar el mismo comando reintenta solo el registro.
+ * - Comandos no identificables (forma básica inválida): su rechazo se recuerda solo en la sesión.
+ * - Mismo id con otros datos y un resultado registrado: `id-reutilizado`, SIN escritura y sin registrarse.
+ * - Fallo de persistencia de una operación: no es un resultado definitivo. No se recuerda; el estado confirmado
+ *   no cambia y el mismo id puede reintentarse.
  */
 import { ACTORES_DEMO, type PerfilId } from "@/config/perfiles";
 import { PERFIL_POR_COMANDO, COMANDOS_DE_CREACION } from "@/config/permisos";
 import { estadoVacio } from "@/lib/storage";
-import { iguales, validarEstructuraComando, validarV2 } from "@/lib/validacion";
+import { esComandoIdentificable, iguales, validarEstructuraComando, validarV2 } from "@/lib/validacion";
 import { adaptadorLocalStorage, type AdaptadorPersistencia } from "@/motor/persistencia";
 import { REGLAS } from "@/motor/reglas";
 import { hoyDe, instanteDe, relojDelSistema, type Reloj } from "@/motor/reloj";
@@ -43,6 +48,7 @@ import type {
 import type { Fecha, Instante } from "@/types/comun";
 import type { LecturaPersistencia, PersistenciaV2 } from "@/types/persistencia";
 import type {
+  AntecedenteRechazado,
   CodigoRechazo,
   Comando,
   ComandoAplicado,
@@ -127,21 +133,72 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
     lectura.estado === "valida" ? lectura.datos : lectura.estado === "inexistente" ? estadoVacio() : null;
   if (confirmado) congelar(confirmado);
 
-  /** Rechazos y conflictos recordados durante la sesión (nunca fallos de persistencia). */
-  const sesion = new Map<string, { readonly comando: unknown; readonly resultado: Rechazo }>();
+  /**
+   * Rechazos recordados en la sesión (nunca fallos de persistencia de operaciones):
+   * `pendiente` = definitivo e identificable, pero su registro técnico todavía no se ha guardado.
+   */
+  const sesion = new Map<string, { readonly comando: unknown; readonly resultado: Rechazo; readonly pendiente: boolean }>();
   const suscriptores = new Set<(estado: Readonly<PersistenciaV2>) => void>();
 
-  function resultadoAnterior(estado: PersistenciaV2, id: string): { comando: unknown; resultado: ResultadoComando } | null {
+  function resultadoAnterior(
+    estado: PersistenciaV2,
+    id: string,
+  ): { comando: unknown; resultado: ResultadoComando; pendiente?: boolean } | null {
     const aplicado = estado.comandosAplicados.find((a) => a.comando.id === id);
     if (aplicado) return { comando: aplicado.comando, resultado: { estado: "aplicado", aplicado, repetido: true } };
+    // La sesión primero: devuelve el MISMO objeto de resultado que la primera vez.
+    const enSesion = sesion.get(id);
+    if (enSesion) return enSesion;
     const antecedente = estado.antecedentesRechazados.find((r) => r.comando.id === id);
     if (antecedente) {
-      return {
-        comando: antecedente.comando,
-        resultado: { estado: "rechazado", codigo: antecedente.codigo, detalle: antecedente.detalle },
-      };
+      const resultado: Rechazo = { estado: "rechazado", codigo: antecedente.codigo, detalle: antecedente.detalle };
+      return { comando: antecedente.comando, resultado: antecedente.conflicto ? { ...resultado, conflicto: antecedente.conflicto } : resultado };
     }
-    return sesion.get(id) ?? null;
+    return null;
+  }
+
+  /**
+   * Registra un rechazo definitivo en `antecedentesRechazados` con una sola escritura.
+   * Solo cambia esa colección: el estado de negocio (entidades, eventos y revisión global) queda intacto.
+   * Devuelve null si se guardó, o el detalle del fallo de persistencia.
+   */
+  function registrarRechazo(estado: PersistenciaV2, comando: Comando, r: Rechazo, hoy: Fecha): string | null {
+    const antecedente: AntecedenteRechazado = {
+      comando: comando as unknown as AntecedenteRechazado["comando"],
+      codigo: r.codigo,
+      detalle: r.detalle,
+      sintetico: false,
+      registradoEn: instanteDe(reloj),
+      ...(r.conflicto ? { conflicto: r.conflicto } : {}),
+    };
+    const nuevo: PersistenciaV2 = { ...estado, antecedentesRechazados: [...estado.antecedentesRechazados, antecedente] };
+    const validacion = validarV2(nuevo, hoy);
+    if (!validacion.ok) return `Registro de rechazo inválido: ${validacion.motivo}: ${validacion.detalle}`;
+    let escritura;
+    try {
+      escritura = adaptador.guardar(nuevo, hoy);
+    } catch (e) {
+      escritura = { ok: false as const, detalle: e instanceof Error ? e.message : String(e) };
+    }
+    if (!escritura.ok) return escritura.detalle;
+    confirmado = congelar(nuevo);
+    for (const fn of suscriptores) fn(confirmado);
+    return null;
+  }
+
+  /** Rechazo definitivo: se registra si el comando es identificable; si no, solo se recuerda en la sesión. */
+  function rechazoDefinitivo(estado: PersistenciaV2, comando: Comando, r: Rechazo, hoy: Fecha): Rechazo {
+    if (!esComandoIdentificable(comando)) {
+      sesion.set(comando.id, { comando, resultado: r, pendiente: false });
+      return r;
+    }
+    const fallo = registrarRechazo(estado, comando, r, hoy);
+    if (fallo === null) {
+      sesion.set(comando.id, { comando, resultado: r, pendiente: false });
+      return r;
+    }
+    sesion.set(comando.id, { comando, resultado: r, pendiente: true });
+    return { ...r, registroPendiente: { detalle: fallo } };
   }
 
   /** Pasos 3 a 10. No toca el estado confirmado ni escribe. */
@@ -276,20 +333,29 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
     // 2. Identificador y resultados anteriores
     const id = (comando as { id?: unknown } | null)?.id;
     if (typeof id !== "string" || !/^cmd_.+/.test(id)) return rechazo("datos-invalidos", "Identificador de comando inválido.");
+    const hoy = hoyDe(reloj);
     const anterior = resultadoAnterior(estado, id);
     if (anterior) {
-      return mismosDatos(anterior.comando, comando)
-        ? anterior.resultado
-        : rechazo("id-reutilizado", `El id ${id} ya tiene un resultado registrado con otros datos.`);
+      // Otros datos: rechazo SIN escritura y sin registrarse (no sustituye el resultado existente).
+      if (!mismosDatos(anterior.comando, comando)) {
+        return rechazo("id-reutilizado", `El id ${id} ya tiene un resultado registrado con otros datos.`);
+      }
+      // Rechazo cuyo registro quedó pendiente: se reintenta SOLO el registro, sin reevaluar el negocio.
+      if (anterior.pendiente) {
+        const r = anterior.resultado as Rechazo;
+        const fallo = registrarRechazo(estado, anterior.comando as Comando, r, hoy);
+        if (fallo === null) {
+          sesion.set(id, { comando: anterior.comando, resultado: r, pendiente: false });
+          return r;
+        }
+        return { ...r, registroPendiente: { detalle: fallo } };
+      }
+      return anterior.resultado;
     }
 
     // 3 a 10
-    const hoy = hoyDe(reloj);
     const preparado = preparar(estado, comando, hoy, instanteDe(reloj));
-    if ("estado" in preparado) {
-      sesion.set(id, { comando, resultado: preparado });
-      return preparado;
-    }
+    if ("estado" in preparado) return rechazoDefinitivo(estado, comando, preparado, hoy);
 
     // 11. Una sola escritura
     let escritura;

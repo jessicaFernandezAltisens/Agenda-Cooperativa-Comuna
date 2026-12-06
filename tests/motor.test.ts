@@ -10,41 +10,12 @@ import { relojFijo } from "@/motor/reloj";
 import type { RegistroReglas, ReglaComando } from "@/motor/tipos";
 import { validarV2 } from "@/lib/validacion";
 import type { Organizacion } from "@/types/organizacion";
-import type { LecturaPersistencia, PersistenciaV2 } from "@/types/persistencia";
+import type { PersistenciaV2 } from "@/types/persistencia";
+import { adaptadorEnMemoria, esperarNegocioIntacto } from "./apoyoMotor";
 import { copiaV2, HOY, organizacionB, type Copia } from "./fixtures";
 
 // Mediodía en Montevideo del día de referencia de las pruebas.
 const RELOJ = relojFijo("2026-12-04T15:00:00.000Z");
-
-/** Adaptador en memoria: cuenta escrituras y puede fallar en las próximas N escrituras. */
-function adaptadorEnMemoria(inicial: PersistenciaV2 | null) {
-  let guardado: string | null = inicial ? JSON.stringify(inicial) : null;
-  let fallos = 0;
-  const registro = { escrituras: 0, intentos: 0 };
-  const adaptador: AdaptadorPersistencia & { fallarProximas(n: number): void; crudo(): string | null } = {
-    leer: (hoy): LecturaPersistencia => {
-      if (guardado === null) return { estado: "inexistente" };
-      const datos = JSON.parse(guardado);
-      const r = validarV2(datos, hoy);
-      return r.ok ? { estado: "valida", datos } : { estado: "invalida", motivo: r.motivo, detalle: r.detalle };
-    },
-    guardar: (estado) => {
-      registro.intentos++;
-      if (fallos > 0) {
-        fallos--;
-        return { ok: false, motivo: "error-almacenamiento", detalle: "Cuota simulada agotada." };
-      }
-      registro.escrituras++;
-      guardado = JSON.stringify(estado);
-      return { ok: true };
-    },
-    fallarProximas: (n) => {
-      fallos = n;
-    },
-    crudo: () => guardado,
-  };
-  return { adaptador, registro };
-}
 
 /** Regla de PRUEBA para `registrar-contacto`: solo actualiza la fecha; rechaza fechas anteriores a la vigente. */
 const contactoDePrueba: ReglaComando<"registrar-contacto"> = (ctx) => {
@@ -222,7 +193,7 @@ describe("Fase 2.1 · Motor: idempotencia", () => {
     motor.ejecutar(contacto("cmd_i4", "2026-12-01"));
     const antes = motor.estado();
     expect(motor.ejecutar(contacto("cmd_i4", "2026-12-02"))).toMatchObject({ estado: "rechazado", codigo: "id-reutilizado" });
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
     expect(motorCon(adaptador).ejecutar(contacto("cmd_i4", "2026-12-02"))).toMatchObject({ codigo: "id-reutilizado" });
     expect(registro.escrituras).toBe(1);
   });
@@ -247,16 +218,17 @@ describe("Fase 2.1 · Motor: idempotencia", () => {
     expect(registro.intentos).toBe(0);
   });
 
-  it("I7. limitación documentada (R-3): después de recargar, un rechazo en uso se vuelve a evaluar", () => {
+  // Fase 2.7.1 (R-3 resuelto): antes documentaba la limitación «tras recargar se vuelve a evaluar».
+  it("I7. después de recargar, un rechazo en uso devuelve el resultado registrado, sin escrituras de negocio", () => {
     const { adaptador, registro } = adaptadorEnMemoria(base());
-    // Rechazo por versión desactualizada en la primera sesión…
-    expect(motorCon(adaptador).ejecutar(contacto("cmd_i7", "2026-12-01", { revisionEsperada: 3 }))).toMatchObject({
-      codigo: "conflicto-version",
-    });
-    // …tras recargar no queda registrado: se evalúa de nuevo (sin doble efecto: el rechazo no tuvo efecto).
+    // Rechazo por versión desactualizada en la primera sesión: se registra (una escritura técnica)…
+    const r1 = motorCon(adaptador).ejecutar(contacto("cmd_i7", "2026-12-01", { revisionEsperada: 3 }));
+    expect(r1).toMatchObject({ codigo: "conflicto-version", conflicto: { versionEsperada: 3, versionActual: 1 } });
+    // …y tras recargar se devuelve el mismo resultado sin reevaluar ni volver a escribir.
     const r = motorCon(adaptador).ejecutar(contacto("cmd_i7", "2026-12-01", { revisionEsperada: 3 }));
-    expect(r).toMatchObject({ codigo: "conflicto-version" });
+    expect(r).toEqual(r1);
     expect(registro.intentos).toBe(0);
+    expect(registro.tecnicas).toBe(1);
   });
 });
 
@@ -272,7 +244,7 @@ describe("Fase 2.1 · Motor: rechazos", () => {
       detalle: expect.any(String),
       conflicto: { versionEsperada: 2, versionActual: 1 },
     });
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
     expect(registro.intentos).toBe(0);
   });
 
@@ -340,7 +312,7 @@ describe("Fase 2.1 · Motor: fallos de persistencia", () => {
     adaptador.fallarProximas(1);
     const r = motor.ejecutar(contacto("cmd_p1"));
     expect(r).toEqual({ estado: "fallo-persistencia", comandoId: "cmd_p1", detalle: "Cuota simulada agotada." });
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
     expect(motor.estado()!.eventos).toHaveLength(0);
     expect(notificaciones).toEqual([]);
     expect(registro.escrituras).toBe(0);

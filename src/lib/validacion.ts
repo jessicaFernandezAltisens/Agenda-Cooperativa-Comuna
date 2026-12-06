@@ -518,17 +518,32 @@ function validarHistorial(d: Obj, cx: Contexto): void {
     porComando.set(c.id as string, { comando: c, eventoIds: ids, revision: a.revision as number });
   });
 
-  // Antecedentes rechazados: sin eventos y fuera de la revisión global.
+  // Antecedentes rechazados: registro técnico, sin eventos y fuera de la revisión global.
   // Pueden documentar una operación inválida: solo se exige la forma básica del comando.
+  // `sintetico: true` = semilla; `sintetico: false` = rechazo registrado durante el uso (exige `registradoEn`).
   (d.antecedentesRechazados as unknown[]).forEach((r, i) => {
     const ctx = `antecedentesRechazados[${i}]`;
     exigirObjeto(r, ctx);
-    exigirClaves(r, ["comando", "codigo", "detalle", "sintetico"], ctx);
+    const claves = ["comando", "codigo", "detalle", "sintetico"];
+    if (r.sintetico === false) claves.push("registradoEn");
+    if ("conflicto" in r) claves.push("conflicto");
+    exigirClaves(r, claves, ctx);
     const c = validarFormaComando(r.comando, `${ctx}.comando`);
     registrarId(cx, c.id as string, "comando");
     exigir(CODIGOS.has(r.codigo as string), "valor-fuera-de-catalogo", `${ctx}: código de rechazo desconocido.`);
+    exigir(r.codigo !== "id-reutilizado", "estructura-incompleta", `${ctx}: un id reutilizado no se registra.`);
     exigir(esTexto(r.detalle), "estructura-incompleta", `${ctx}: detalle vacío.`);
-    exigir(r.sintetico === true, "estructura-incompleta", `${ctx}: debe ser sintético.`);
+    exigir(r.sintetico === true || r.sintetico === false, "estructura-incompleta", `${ctx}: marca sintética inválida.`);
+    if (r.sintetico === false) exigir(esInstante(r.registradoEn), "fecha-invalida", `${ctx}: registradoEn inválido.`);
+    if ("conflicto" in r) {
+      const k = r.conflicto;
+      exigir(
+        r.codigo === "conflicto-version" && esObj(k) && Object.keys(k).length === 2 &&
+          esEntero(k.versionEsperada, 0) && esEntero(k.versionActual, 0),
+        "estructura-incompleta",
+        `${ctx}: conflicto mal formado o con otro código.`,
+      );
+    }
   });
 
   // Eventos
@@ -797,6 +812,17 @@ export function validarEstructuraComando(c: unknown, hoy: string = hoyEnReferenc
     );
     validarDatosComando(tipo, cmd.datos, hoy, "Comando.datos");
   });
+}
+
+/**
+ * ¿El comando es IDENTIFICABLE? Forma básica válida (id, tipo, entidad, actor, instante y revisión esperada),
+ * la misma que se exige a un antecedente rechazado. Sus datos pueden ser inválidos.
+ * Solo los rechazos definitivos de comandos identificables se registran de forma permanente.
+ */
+export function esComandoIdentificable(c: unknown): boolean {
+  return ejecutar(() => {
+    validarFormaComando(c, "Comando");
+  }).ok;
 }
 
 /** Valida una copia v1 completa. */

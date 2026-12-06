@@ -19,7 +19,7 @@ import { RECHAZO_ARCHIVADA } from "@/motor/reglasOrganizaciones";
 import { hoyDe, relojFijo, type Reloj } from "@/motor/reloj";
 import type { Organizacion } from "@/types/organizacion";
 import type { PersistenciaV2 } from "@/types/persistencia";
-import { adaptadorEnMemoria } from "./apoyoMotor";
+import { adaptadorEnMemoria, esperarNegocioIntacto } from "./apoyoMotor";
 import { copiaV2, federacionLitoral, HOY, type Copia } from "./fixtures";
 
 const INSTANTE = "2026-12-04T15:00:00.000Z";
@@ -271,7 +271,7 @@ describe("Fase 2.3 · Permisos, revisión, doble envío y persistencia", () => {
       conflicto: { versionEsperada: 1, versionActual: 2 },
     });
     expect(motor.ejecutar(contacto("cmd_g2c", "org_g2", 1))).toMatchObject({ codigo: "conflicto-version" });
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
     expect(registro.escrituras).toBe(1);
   });
 
@@ -291,7 +291,7 @@ describe("Fase 2.3 · Permisos, revisión, doble envío y persistencia", () => {
     adaptador.fallarProximas(2);
     expect(motor.ejecutar(contacto("cmd_g4a", "org_g4", 1)).estado).toBe("fallo-persistencia");
     expect(motor.ejecutar(etapa("cmd_g4b", "org_g4", 1, "en-pausa")).estado).toBe("fallo-persistencia");
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
     expect(cantidadSinContacto(motor.estado()!, HOY)).toBe(1);
     expect(motor.ejecutar(contacto("cmd_g4a", "org_g4", 1)).estado).toBe("aplicado");
     expect(motor.ejecutar(etapa("cmd_g4b", "org_g4", 1, "en-pausa"))).toMatchObject({ codigo: "conflicto-version" });
@@ -307,7 +307,7 @@ describe("Fase 2.3 · Permisos, revisión, doble envío y persistencia", () => {
     expect(motor.ejecutar(comando("cmd_g5b", "editar-organizacion", "org_g5", 2, { campos: { contactoRol: "Otra" } }))).toMatchObject(rechazo);
     expect(motor.ejecutar(etapa("cmd_g5c", "org_g5", 2, "en-pausa"))).toMatchObject(rechazo);
     expect(motor.ejecutar(contacto("cmd_g5d", "org_g5", 2))).toMatchObject(rechazo);
-    expect(motor.estado()).toBe(archivado);
+    esperarNegocioIntacto(motor.estado(), archivado);
     expect(archivado.eventos).toHaveLength(1);
     expect(registro.escrituras).toBe(1);
   });

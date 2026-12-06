@@ -2,9 +2,9 @@
  * Fase 2.7 · Auditoría integral del motor con la SEMILLA REAL, el motor completo y el adaptador real de
  * localStorage (simulado y controlado). Reloj fijo: 2026-12-04T15:00Z (mediodía en Montevideo).
  *
- * Las pruebas marcadas con `it.fails` expresan el comportamiento que exige el criterio de aceptación 10
- * y que HOY NO se cumple tras recargar (R-3). Fallan a propósito: no se acepta un resultado incorrecto.
- * Cuando R-3 se resuelva, empezarán a pasar y habrá que convertirlas en pruebas normales.
+ * Fase 2.7: I-6b e I-7b se escribieron con `it.fails` para demostrar que el CA-10 no se cumplía tras recargar.
+ * Fase 2.7.1: R-3 corregido (D-9 revisada); son pruebas ordinarias. No queda ninguna prueba con `it.fails`.
+ * «Sin escritura» = sin escrituras de NEGOCIO (`escrituras`); los registros técnicos de rechazos se cuentan aparte.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PERFIL_POR_COMANDO } from "@/config/permisos";
@@ -29,6 +29,7 @@ import { idOrganizacionSemilla as org, ID_SEMILLA } from "@/semilla/semilla";
 import type { Organizacion } from "@/types/organizacion";
 import type { PersistenciaV2 } from "@/types/persistencia";
 import { TIPOS_COMANDO, type TipoComando } from "@/types/registro";
+import { cambiaNegocio, esperarNegocioIntacto } from "./apoyoMotor";
 import type { Copia } from "./fixtures";
 
 const AHORA = "2026-12-04T15:00:00.000Z";
@@ -36,13 +37,17 @@ const RELOJ = relojFijo(AHORA);
 const HOY = hoyDe(RELOJ);
 
 // ── Entorno: localStorage simulado con escrituras contadas, fallos forzables y una clave ajena ──────────────
+// Fase 2.7.1: `escrituras` cuenta las que cambian el ESTADO DE NEGOCIO; `escriturasTecnicas`, las que solo
+// registran rechazos definitivos (D-9 revisada).
 const almacen = new Map<string, string>();
 let escrituras = 0;
+let escriturasTecnicas = 0;
 let fallosPendientes = 0;
 beforeEach(() => {
   almacen.clear();
   almacen.set("otra-app:preferencias", "{\"tema\":\"oscuro\"}");
   escrituras = 0;
+  escriturasTecnicas = 0;
   fallosPendientes = 0;
   vi.stubGlobal("window", {
     localStorage: {
@@ -52,7 +57,8 @@ beforeEach(() => {
           fallosPendientes--;
           throw new Error("QuotaExceededError");
         }
-        escrituras++;
+        if (k === CLAVE_PERSISTENCIA && !cambiaNegocio(almacen.get(k) ?? null, JSON.parse(v))) escriturasTecnicas++;
+        else escrituras++;
         almacen.set(k, v);
       },
       removeItem: () => {
@@ -194,11 +200,13 @@ describe("Fase 2.7 · R-3: idempotencia frente al criterio de aceptación 10", (
     expect(escrituras).toBe(1);
   });
 
-  it("I-5. comando rechazado repetido tras recargar SIN cambios: se reevalúa y coincide (determinista)", () => {
+  // Fase 2.7.1: antes «se reevalúa y coincide»; ahora devuelve el resultado registrado.
+  it("I-5. comando rechazado repetido tras recargar: devuelve el resultado registrado, sin nuevas escrituras", () => {
     const r1 = abrir().ejecutar(revision1("cmd_i5"));
     const r2 = abrir().ejecutar(revision1("cmd_i5"));
     expect(r2).toEqual(r1);
     expect(escrituras).toBe(1);
+    expect(escriturasTecnicas).toBe(1);
   });
 
   // I-6: crear una propuesta para una organización que todavía no existe (rechazo), crearla después y reenviar
@@ -218,11 +226,13 @@ describe("Fase 2.7 · R-3: idempotencia frente al criterio de aceptación 10", (
     expect(m.estado()!.propuestas.some((x) => x.id === "prp_cmd_i6a")).toBe(false);
   });
 
-  it.fails("I-6b. [CA-10, NO CUMPLIDO] rechazado cuyo requisito se cumple después, TRAS RECARGAR: debería devolver el mismo rechazo", () => {
+  // Fase 2.7.1: R-3 corregido; antes era `it.fails` (demostraba el incumplimiento).
+  it("I-6b. [CA-10] rechazado cuyo requisito se cumple después, TRAS RECARGAR: devuelve el mismo rechazo", () => {
     const r1 = abrir().ejecutar(propuestaI6("cmd_i6b", "org_i6b"));
     abrir().ejecutar(crearOrgI6("cmd_i6b_org", "org_i6b"));
-    const r2 = abrir().ejecutar(propuestaI6("cmd_i6b", "org_i6b")); // hoy se evalúa como nuevo y SE APLICA
+    const r2 = abrir().ejecutar(propuestaI6("cmd_i6b", "org_i6b"));
     expect(r2).toEqual(r1);
+    expect(guardado().propuestas.some((x) => x.id === "prp_cmd_i6b")).toBe(false);
   });
 
   it("I-7a. id rechazado reutilizado con otros datos, en la sesión: rechazo sin escritura", () => {
@@ -232,11 +242,14 @@ describe("Fase 2.7 · R-3: idempotencia frente al criterio de aceptación 10", (
     expect(escrituras).toBe(1);
   });
 
-  it.fails("I-7b. [CA-10, NO CUMPLIDO] id rechazado reutilizado con otros datos TRAS RECARGAR: debería rechazarse sin escritura", () => {
+  // Fase 2.7.1: R-3 corregido; antes era `it.fails` (demostraba el incumplimiento).
+  it("I-7b. [CA-10] id rechazado reutilizado con otros datos TRAS RECARGAR: rechazo sin escritura", () => {
     abrir().ejecutar(revision1("cmd_i7b"));
-    const r = abrir().ejecutar(contacto5("cmd_i7b")); // hoy se evalúa como nuevo y SE APLICA
+    const tecnicasAntes = escriturasTecnicas;
+    const r = abrir().ejecutar(contacto5("cmd_i7b"));
     expect(r).toMatchObject({ codigo: "id-reutilizado" });
     expect(escrituras).toBe(1);
+    expect(escriturasTecnicas).toBe(tecnicasAntes);
   });
 
   it("I-8. conflicto de revisión repetido: mismo resultado en la sesión y, sin cambios, tras recargar", () => {
@@ -306,7 +319,7 @@ describe("Fase 2.7 · Matriz de permisos por invocación directa al motor", () =
           expect(r.estado).toBe("aplicado");
         } else {
           expect(r).toMatchObject({ estado: "rechazado", codigo: "sin-permiso" });
-          expect(m.estado()).toBe(antes);
+          esperarNegocioIntacto(m.estado(), antes);
         }
       }
     });
@@ -325,7 +338,7 @@ describe("Fase 2.7 · Matriz de permisos por invocación directa al motor", () =
     expect(m.ejecutar(corregir("cmd_pm3d", { archivadaEn: AHORA }))).toMatchObject({ codigo: "datos-invalidos" });
     expect(m.ejecutar(corregir("cmd_pm3e", { importe: UYU(1) }))).toMatchObject({ codigo: "datos-invalidos" });
     expect(m.ejecutar(corregir("cmd_pm3f", { nombre: "gremial de pequenos comercios (EJEMPLO)" }))).toMatchObject({ codigo: "regla-incumplida" });
-    expect(m.estado()).toBe(antes);
+    esperarNegocioIntacto(m.estado(), antes);
   });
 });
 
@@ -356,7 +369,8 @@ describe("Fase 2.7 · Transiciones sobre la semilla real", () => {
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════
 describe("Fase 2.7 · Persistencia y semilla", () => {
-  it("PE1. una escritura por operación confirmada, ninguna por rechazos, y la clave ajena intacta", () => {
+  // Fase 2.7.1: los rechazos definitivos hacen UNA escritura técnica cada uno (D-9 revisada).
+  it("PE1. una escritura de negocio por operación confirmada, ninguna por rechazos (solo una técnica), y la clave ajena intacta", () => {
     const m = abrir();
     expect(escrituras).toBe(1);
     m.ejecutar(cmd("cmd_pe1a", "registrar-contacto", O(5), 1, { fecha: HOY }));
@@ -364,6 +378,7 @@ describe("Fase 2.7 · Persistencia y semilla", () => {
     m.ejecutar(cmd("cmd_pe1c", "cambiar-etapa", O(6), 1, { etapa: "en-pausa" }, "act_auditor")); // permiso
     m.ejecutar(cmd("cmd_pe1d", "decidir-solicitud", S(ID_SEMILLA.ajuste7), 1, { decision: "rechazada", motivo: null }, "act_revisor"));
     expect(escrituras).toBe(3);
+    expect(escriturasTecnicas).toBe(2); // conflicto y permiso
     expect(almacen.get("otra-app:preferencias")).toBe("{\"tema\":\"oscuro\"}");
     expect([...almacen.keys()].sort()).toEqual([CLAVE_PERSISTENCIA, "otra-app:preferencias"]);
   });
@@ -405,7 +420,7 @@ describe("Fase 2.7 · Persistencia y semilla", () => {
     m.ejecutar(cmd("cmd_pe4b", "registrar-decision-comercial", P("prp_semilla_01"), 1, { revisionId: "rpc_semilla_01_1", estado: "rechazada", motivo: null }, "act_revisor"));
     const tras = m.estado();
     expect(m.ejecutar(cmd("cmd_semilla_01_1", "crear-revision-propuesta", P("prp_semilla_01"), 2, { importe: null }))).toMatchObject({ codigo: "regla-incumplida", detalle: expect.stringContaining("ids-duplicados") });
-    expect(m.estado()).toBe(tras);
+    esperarNegocioIntacto(m.estado(), tras);
     expect(antes).not.toBe(tras);
   });
 });
@@ -428,7 +443,7 @@ describe("Fase 2.7 · Casos integrales con la semilla real", () => {
     expect(m.ejecutar(cmd("cmd_ci2_rech", "registrar-decision-comercial", P("prp_ci2"), 1, { revisionId: "rpc_ci2_crear", estado: "rechazada", motivo: "Supera el presupuesto" }, "act_revisor")).estado).toBe("aplicado");
     const antes = m.estado();
     expect(m.ejecutar(cmd("cmd_ci2_directo", "registrar-decision-comercial", P("prp_ci2"), 2, { revisionId: "rpc_ci2_crear", estado: "aceptada", motivo: null }, "act_revisor"))).toMatchObject({ codigo: "regla-incumplida" });
-    expect(m.estado()).toBe(antes);
+    esperarNegocioIntacto(m.estado(), antes);
     expect(m.ejecutar(cmd("cmd_ci2_rev", "crear-revision-propuesta", P("prp_ci2"), 2, { importe: UYU(42000) })).estado).toBe("aplicado");
     expect(m.ejecutar(cmd("cmd_ci2_acep", "registrar-decision-comercial", P("prp_ci2"), 3, { revisionId: "rpc_ci2_rev", estado: "aceptada", motivo: null }, "act_revisor")).estado).toBe("aplicado");
     const p = abrir().estado()!.propuestas.find((x) => x.id === "prp_ci2")!;
@@ -472,7 +487,7 @@ describe("Fase 2.7 · Casos integrales con la semilla real", () => {
       cmd("cmd_ci4f", "archivar-organizacion", O(7), 3, {}),
     ];
     for (const c of intentos) expect(m.ejecutar(c)).toMatchObject({ estado: "rechazado", codigo: "regla-incumplida" });
-    expect(m.estado()).toBe(e);
+    esperarNegocioIntacto(m.estado(), e);
     expect(solicitudesDeOrganizacion(e, org(7)).map((x) => x.id)).toEqual([ID_SEMILLA.cierre7, ID_SEMILLA.ajuste7]);
     expect(historialDeRegistro(e, O(7) as never).map((ev) => ev.efecto)).toEqual(["Cierre aplicado: paso a Finalizado", "Organización archivada"]);
     expect(propuestasDeOrganizacion(e, org(1))).toHaveLength(1);
@@ -485,7 +500,7 @@ describe("Fase 2.7 · Casos integrales con la semilla real", () => {
     fallosPendientes = 1;
     const c = cmd("cmd_ci5", "decidir-solicitud", S(ID_SEMILLA.ajuste7), 1, { decision: "aprobada", motivo: null }, "act_revisor");
     expect(m.ejecutar(c).estado).toBe("fallo-persistencia");
-    expect(m.estado()).toBe(antes);
+    esperarNegocioIntacto(m.estado(), antes);
     expect(almacen.get(CLAVE_PERSISTENCIA)).toBe(copia);
     expect(m.ejecutar(c).estado).toBe("aplicado");
     expect(m.ejecutar(c)).toMatchObject({ repetido: true });
@@ -512,8 +527,14 @@ describe("Fase 2.7 · Casos integrales con la semilla real", () => {
     ];
     expect(todos.map((c) => c.tipo).sort()).toEqual([...TIPOS_COMANDO].sort());
     for (const c of todos) expect(m.ejecutar(c)).toMatchObject({ estado: "rechazado", codigo: "sin-permiso" });
-    expect(m.estado()).toBe(estado);
-    expect(almacen.get(CLAVE_PERSISTENCIA)).toBe(antes);
+    esperarNegocioIntacto(m.estado(), estado);
+    // Fase 2.7.1: el negocio guardado no cambia; cada rechazo queda como registro técnico, una vez.
+    const { antecedentesRechazados: _a, ...negocioAntes } = JSON.parse(antes!) as PersistenciaV2;
+    const { antecedentesRechazados: tecnicos, ...negocioDespues } = guardado();
+    void _a;
+    expect(negocioDespues).toEqual(negocioAntes);
+    expect(tecnicos.filter((r) => !r.sintetico).map((r) => r.comando.id)).toEqual(todos.map((c) => c.id));
     expect(escrituras).toBe(1); // solo la semilla
+    expect(escriturasTecnicas).toBe(10);
   });
 });

@@ -127,11 +127,16 @@ export type ResultadoComando =
     };
 
 /**
- * Antecedente sintético de la semilla: comando rechazado.
+ * Comando RECHAZADO de forma definitiva: registro técnico de resultados, NO estado de negocio.
  * Se guarda en `PersistenciaV2.antecedentesRechazados`, separado de los aplicados.
- * Sin evento de dominio, no incrementa la revisión global y es inmutable.
+ * Sin evento de dominio, no incrementa la revisión global, no modifica ningún registro de negocio y es inmutable.
  * Puede documentar una operación inválida (actor sin permiso, datos incompletos, registro
- * inexistente…) sin que la copia resulte inválida: solo se exige su forma básica.
+ * inexistente…) sin que la copia resulte inválida: solo se exige la forma básica del comando.
+ *
+ * Dos orígenes (Fase 2.7.1, R-3):
+ * - `sintetico: true`: antecedente de la semilla.
+ * - `sintetico: false`: rechazo registrado por el motor durante el uso; exige `registradoEn`.
+ * `conflicto` solo acompaña a `conflicto-version`, para devolver el mismo resultado tras recargar.
  */
 export interface AntecedenteRechazado {
   readonly comando: {
@@ -146,7 +151,11 @@ export interface AntecedenteRechazado {
   };
   readonly codigo: CodigoRechazo;
   readonly detalle: string;
-  readonly sintetico: true;
+  readonly sintetico: boolean;
+  /** Solo si `sintetico` es false: instante en que el motor registró el rechazo. */
+  readonly registradoEn?: Instante;
+  /** Solo en `conflicto-version`. */
+  readonly conflicto?: { readonly versionEsperada: number; readonly versionActual: number };
 }
 
 export type InstantaneaRegistro =

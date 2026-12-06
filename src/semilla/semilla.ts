@@ -240,7 +240,9 @@ export function generarSemilla(reloj: Reloj): PersistenciaV2 {
     const r = motor.ejecutar(comando);
     if (r.estado !== "aplicado") throw new SemillaInvalida(`El antecedente ${comando.id} no se aplicó: ${JSON.stringify(r)}`);
   });
-  // El sexto se envía al motor real para registrar EXACTAMENTE su rechazo (sin efectos ni eventos).
+  // El sexto se envía al motor real para obtener EXACTAMENTE su rechazo (sin efectos ni eventos). Desde la
+  // Fase 2.7.1 el motor lo registra como rechazo en uso (`sintetico: false`); la semilla lo sustituye abajo por
+  // el antecedente sintético equivalente (`sintetico: true`), con el mismo comando, código y detalle.
   const r6 = motor.ejecutar(rechazado);
   if (r6.estado !== "rechazado") throw new SemillaInvalida(`El antecedente ${rechazado.id} debía rechazarse: ${JSON.stringify(r6)}`);
 

@@ -25,7 +25,7 @@ import type { Organizacion } from "@/types/organizacion";
 import type { PersistenciaV2 } from "@/types/persistencia";
 import { TIPOS_COMANDO } from "@/types/registro";
 import type { Solicitud } from "@/types/solicitud";
-import { adaptadorEnMemoria } from "./apoyoMotor";
+import { adaptadorEnMemoria, esperarNegocioIntacto } from "./apoyoMotor";
 import { HOY, type Copia } from "./fixtures";
 
 const INSTANTE = "2026-12-04T15:00:00.000Z";
@@ -196,7 +196,7 @@ describe("Fase 2.5 · Crear solicitudes", () => {
       codigo: "regla-incumplida",
       detalle: expect.stringContaining("Ya existe"),
     });
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
   });
 
   it("SL7. fechas futuras en una corrección", () => {
@@ -296,7 +296,7 @@ describe("Fase 2.5 · Decidir solicitudes", () => {
     const antes = motor.estado();
     expect(motor.ejecutar(decidirSol("cmd_sl15c", "sol_r", 2, "aprobada"))).toMatchObject({ codigo: "regla-incumplida", detalle: expect.stringContaining("histórica") });
     expect(motor.ejecutar(decidirSol("cmd_sl15d", "sol_r", 2, "rechazada", "Otro motivo"))).toMatchObject({ codigo: "regla-incumplida" });
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
     expect(registro.escrituras).toBe(2);
   });
 
@@ -372,7 +372,7 @@ describe("Fase 2.5 · Doble envío, efectos parciales, eventos y consultas", () 
     motor.ejecutar(cmdOrg("cmd_sl21b", "registrar-contacto", "org_tec", 1, { fecha: HOY })); // la organización cambia
     const antes = motor.estado()!;
     expect(motor.ejecutar(decidirSol("cmd_sl21c", "sol_e", 1, "aprobada")).estado).toBe("rechazado");
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
     expect(sol(motor, "sol_e").decision.estado).toBe("pendiente");
     expect(registro.escrituras).toBe(2);
   });
@@ -463,7 +463,7 @@ describe("Fase 2.5 · Casos de aceptación", () => {
       conflicto: { versionEsperada: 1, versionActual: 2 },
     });
     // 5. Ningún dato confirmado cambia.
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
     expect(org(motor, "org_tec")).toMatchObject({ etapa: "en-pausa", contactoRol: "Presidencia" });
     expect(sol(motor, "sol_d").decision.estado).toBe("pendiente");
     expect(registro.escrituras).toBe(2);
@@ -477,7 +477,7 @@ describe("Fase 2.5 · Casos de aceptación", () => {
     // 1 y 2. La aprobación falla al guardar. 3. Solicitud y organización intactas.
     adaptador.fallarProximas(1);
     expect(motor.ejecutar(decidirSol("cmd_e2", "sol_e", 1, "aprobada")).estado).toBe("fallo-persistencia");
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
     expect(adaptador.crudo()).toBe(guardadoAntes);
     expect(sol(motor, "sol_e").decision.estado).toBe("pendiente");
     expect(org(motor, "org_tec").etapa).toBe("trabajo-en-curso");

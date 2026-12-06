@@ -20,6 +20,12 @@ export interface Rechazo {
   readonly codigo: CodigoRechazo;
   readonly detalle: string;
   readonly conflicto?: { readonly versionEsperada: number; readonly versionActual: number };
+  /**
+   * Presente SOLO si el rechazo es definitivo pero su registro técnico NO se pudo guardar (R-3, Fase 2.7.1).
+   * El resultado de negocio es el mismo; no es permanente hasta que se guarde. Recuperación: reenviar el MISMO
+   * comando (mismo id y borrador); el motor reintenta solo el registro, sin reevaluar el negocio.
+   */
+  readonly registroPendiente?: { readonly detalle: string };
 }
 
 /**
@@ -62,11 +68,13 @@ export type RegistroReglas = { readonly [T in TipoComando]?: ReglaComando<T> };
 
 /**
  * Resultado de `ejecutar`:
- * - aplicado / rechazado: resultados DEFINITIVOS (ResultadoComando del modelo).
+ * - aplicado / rechazado: resultados DEFINITIVOS (ResultadoComando del modelo). Un rechazo puede llevar
+ *   `registroPendiente` si su registro técnico no se pudo guardar todavía.
  * - fallo-persistencia: NO es definitivo. No se recuerda; se reintenta con el mismo id.
  * - no-disponible: la copia guardada no es utilizable (inválida, desconocida o pendiente de migración).
  */
 export type ResultadoEjecucion =
   | ResultadoComando
+  | Rechazo
   | { readonly estado: "fallo-persistencia"; readonly comandoId: string; readonly detalle: string }
   | { readonly estado: "no-disponible"; readonly detalle: string };

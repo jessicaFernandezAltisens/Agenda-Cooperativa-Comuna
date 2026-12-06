@@ -55,10 +55,16 @@ const crearOrganizacion: ReglaComando<"crear-organizacion"> = (ctx) => {
  */
 export const RECHAZO_ARCHIVADA = "La organización está archivada: no admite modificaciones ordinarias.";
 
+export const RECHAZO_FINALIZADA =
+  "La organización está en Finalizado: sus datos se corrigen con una solicitud de ajuste aprobada por un Revisor.";
+
 const editarOrganizacion: ReglaComando<"editar-organizacion"> = (ctx) => {
   const { entidad, datos } = ctx.comando;
   const actual = ctx.buscar(entidad) as Organizacion;
   if (actual.archivadaEn !== null) return ctx.rechazar("regla-incumplida", RECHAZO_ARCHIVADA);
+  // R-13 (Fase 2.7.1): una organización en Finalizado solo se corrige mediante una solicitud de ajuste
+  // aprobada por un Revisor distinto del creador; la edición genérica no está disponible.
+  if (actual.etapa === "finalizado") return ctx.rechazar("regla-incumplida", RECHAZO_FINALIZADA);
   if (datos.campos.nombre !== undefined) {
     const duplicada = nombreEnUso(ctx.estado, datos.campos.nombre, actual.id);
     if (duplicada) return ctx.rechazar("regla-incumplida", rechazoNombre(duplicada));

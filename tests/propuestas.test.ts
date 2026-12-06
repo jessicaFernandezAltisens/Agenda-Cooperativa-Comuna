@@ -21,7 +21,7 @@ import type { ContextoRegla, ResultadoRegla } from "@/motor/tipos";
 import type { Organizacion } from "@/types/organizacion";
 import type { PersistenciaV2 } from "@/types/persistencia";
 import type { PropuestaComercial } from "@/types/propuesta";
-import { adaptadorEnMemoria } from "./apoyoMotor";
+import { adaptadorEnMemoria, esperarNegocioIntacto } from "./apoyoMotor";
 import { HOY, propuestaRechazadaAislada, type Copia } from "./fixtures";
 
 const INSTANTE = "2026-12-04T15:00:00.000Z";
@@ -255,7 +255,7 @@ describe("Fase 2.4 · Decisiones comerciales", () => {
       codigo: "regla-incumplida",
       detalle: expect.stringContaining("histórica"),
     });
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
     expect(registro.intentos).toBe(0);
   });
 
@@ -319,7 +319,7 @@ describe("Fase 2.4 · Revisiones y antecedentes", () => {
     expect(
       motor.ejecutar(cmd("cmd_pc16b", "editar-organizacion", { tipo: "organizacion", id: "org_cooperativa_aislada" }, 1, { campos: { propuestas: [] } })),
     ).toMatchObject({ codigo: "datos-invalidos" });
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
     expect(registro.intentos).toBe(0);
   });
 
@@ -332,7 +332,7 @@ describe("Fase 2.4 · Revisiones y antecedentes", () => {
       conflicto: { versionEsperada: 1, versionActual: 2 },
     });
     expect(motor.ejecutar(revisar("cmd_pc17c", "prp_aislada", 1))).toMatchObject({ codigo: "conflicto-version" });
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
   });
 });
 
@@ -358,7 +358,7 @@ describe("Fase 2.4 · Doble envío, persistencia y consultas", () => {
     const antes = motor.estado();
     adaptador.fallarProximas(1);
     expect(motor.ejecutar(crear("cmd_pc19", "prp_nueva", "org_act")).estado).toBe("fallo-persistencia");
-    expect(motor.estado()).toBe(antes);
+    esperarNegocioIntacto(motor.estado(), antes);
     expect(JSON.parse(adaptador.crudo()!)).toEqual(base());
     expect(motor.ejecutar(crear("cmd_pc19", "prp_nueva", "org_act")).estado).toBe("aplicado");
     expect(prp(motor, "prp_nueva").revisiones.map((r) => r.id)).toEqual(["rpc_pc19"]);
@@ -413,7 +413,7 @@ describe("Fase 2.4 · Caso de aceptación: propuesta rechazada y nueva revisión
       estado: "rechazado",
       codigo: "regla-incumplida",
     });
-    expect(motor.estado()).toBe(inicial);
+    esperarNegocioIntacto(motor.estado(), inicial);
     expect(registro.intentos).toBe(0);
 
     // 4. Nueva revisión vinculada a la anterior.
