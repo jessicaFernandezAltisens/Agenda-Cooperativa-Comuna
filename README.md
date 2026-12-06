@@ -4,7 +4,7 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 2.7.1, correcciones de la auditoría (R-3 y R-13 resueltos), pendiente de aprobación. La Fase 2 sigue sin cerrar.** Están hechas la estructura base, la identidad visual, el modelo de datos (tipos, persistencia y validación de copias) y el motor de reglas completo: organizaciones (crear, editar, archivar), cambio de etapa, registro de contacto, cálculo de «Sin contacto», propuestas comerciales con sus revisiones y decisiones, y solicitudes de corrección, ajuste y cierre, con sus consultas. La semilla sintética (10 organizaciones de ejemplo con sus antecedentes) se genera solo cuando la clave no existe. Todavía no hay migración ni pantallas de gestión.
+**Estado: Fase 2.8, motor de reglas integrado en `main`; cierre de la Fase 2 pendiente de aprobación.** Ver `docs/modelo-de-datos.md`, sección 12. Están hechas la estructura base, la identidad visual, el modelo de datos (tipos, persistencia y validación de copias) y el motor de reglas completo: organizaciones (crear, editar, archivar), cambio de etapa, registro de contacto, cálculo de «Sin contacto», propuestas comerciales con sus revisiones y decisiones, y solicitudes de corrección, ajuste y cierre, con sus consultas. La semilla sintética (10 organizaciones de ejemplo con sus antecedentes) se genera solo cuando la clave no existe. Todavía no hay migración ni pantallas de gestión.
 
 Stack: Vite + React 18 + TypeScript + Tailwind CSS 3.
 Datos: solo `localStorage`, en una única clave (`agenda-comuna:estado`). No hay backend ni servicios externos; las tipografías van empaquetadas con `@fontsource`.
