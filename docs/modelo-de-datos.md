@@ -464,7 +464,9 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 2.6 · Semilla (`tests/semilla.test.ts`): SE1–SE25 y FS (Federación con la semilla real) | 26 |
 | Fase 2.7 · Integración (`tests/integracion.test.ts`): auditoría histórica AH1–AH5, idempotencia I-1–I-9 (I-6b e I-7b con `it.fails`: CA-10 no cumplido tras recargar), matriz de permisos PM1–PM3 (10 comandos × 3 perfiles), transiciones TR1–TR2, persistencia y semilla PE1–PE4, casos integrales CI-1–CI-6 | 40 |
 | Fase 2.7.1 · Correcciones (`tests/correcciones.test.ts`): R-3 N1–N11 y R-13 N12–N15 | 15 |
-| **Total** | **295**, sin fallos esperados, omitidas ni pendientes |
+| Fase 3.1 · Agenda sin React (`tests/agenda.test.ts`): AG1–AG9 | 9 |
+| Fase 3.1 · Pantalla conectada (`tests/agendaReact.test.tsx`, jsdom): RX1–RX8 | 8 |
+| **Total** | **312**, sin fallos esperados, omitidas ni pendientes |
 
 Fase 2.7.1: I-6b e I-7b dejaron de ser `it.fails` porque R-3 está corregido. Los contadores de escrituras de las pruebas (`tests/apoyoMotor.ts` y el `localStorage` simulado de `integracion.test.ts`) cuentan las escrituras de **negocio**; las técnicas se cuentan aparte. «Estado intacto» se comprueba con `esperarNegocioIntacto`, que exige el negocio idéntico y, si no se registró ningún rechazo, el mismo objeto. Los títulos de I7, I-5 y PE1 se actualizaron porque describían el comportamiento anterior a la D-9 revisada.
 
@@ -512,11 +514,12 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-9 | Una propuesta pendiente de una organización archivada no puede decidirse (las solicitudes sí pueden rechazarse) | Bajo | Aceptado [T] | Protección del archivo lógico | Solo si se pide registrar respuestas tras archivar | — |
 | R-10 | Una propuesta aceptada es final: sin nueva revisión ni retirada | Bajo | Aceptado (modelo) | — | Solo si se amplía el modelo | — |
 | R-11 | Una solicitud pendiente queda obsoleta si la organización cambia por cualquier motivo, incluido un contacto registrado (aprobarla da `conflicto-version`) | Medio en el flujo de trabajo | Aceptado | El Revisor la rechaza y Operación crea otra; el modelo no prevé retirarla | Fase 3: la interfaz explicará el conflicto | — |
-| R-12 | La interfaz todavía no usa `inicializarAlmacen`: el inicio lee la clave directamente y el motor, sin clave, parte de un estado vacío | **Alto para la Fase 3** | Abierto | Inicializar antes de crear el motor; no crearlo si el resultado es `fallo-guardado` o `no-utilizable` | Fase 3 | Carga inicial |
+| R-12 | La interfaz no usaba `inicializarAlmacen` | — | **Resuelto (Fase 3.1)** | La agenda inicializa una sola vez antes de crear el motor; sin motor ni datos provisionales ante `fallo-guardado` o `no-utilizable` (sección 13) | — | Carga inicial |
 | R-13 | Edición directa de una organización en Finalizado sin Revisor | — | **Resuelto respecto a la edición genérica directa** (Fase 2.7.1) | `editar-organizacion` rechazado en Finalizado; los datos se corrigen con una solicitud de ajuste. Siguen abiertas, por decisiones aprobadas, `registrar-contacto` (solo fecha de hoy) y la salida de Finalizado (A-2, trazada; volver exige otro cierre del Revisor) | — | Cierres y correcciones |
 | R-14 | El estado base de la semilla (revisión 0) contiene fechas posteriores al primer antecedente: propuestas creadas a −20, −18 y −3 días y siete contactos posteriores a −40 | Bajo: los antecedentes son coherentes entre sí; afecta a una reconstrucción «a una fecha» anterior | **Documentado como limitación de la base sintética** (sección 7.5) | Base sintética sin fecha de corte histórica única; sin eventos inventados | Fase 3 (historial por período, R-15) | Historial por período |
 | R-15 | **Nuevo (Fase 2.7).** El briefing pide historial por registro **y período**; hoy solo existe `historialDeRegistro` | Bajo | Abierto | Añadir una consulta pura por período al construir el historial | Fase 3 | Historial |
 | R-16 | Si el registro técnico de un rechazo falla y se recarga antes de reenviarlo, el comando se vuelve a evaluar (no había resultado permanente) | Bajo: solo con un fallo del almacenamiento | **Abierto**, no cerrado definitivamente | El rechazo se devuelve con `registroPendiente` y la interfaz conserva el id y el borrador para reenviarlo | **Fase 4** (recuperación) | CA-10 (caso límite) |
+| R-17 | **Nuevo (Fase 3.1).** «Hoy» se calcula al renderizar: si la página queda abierta después de medianoche (Montevideo), los días sin contacto no se actualizan hasta el siguiente cambio confirmado o recarga | Bajo | Abierto | Sin temporizador en esta subfase | Fase 3 (pantallas operativas) | «Sin contacto» |
 
 ## 12. Cierre de la Fase 2 (Fase 2.8, pendiente de aprobación)
 
@@ -529,3 +532,22 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 **No se declaran cumplidos** los criterios que requieren validación desde la interfaz (Fase 3: pantallas, filtros, CSV, «Sin datos», acceso local con aviso, carga inicial R-12), la recuperación (Fase 4: migración v1 → v2, restauración de copias, R-8, R-16) o la conciliación (contadores frente a registros fuente y detalle de diferencias).
 
 **Riesgos que siguen abiertos:** R-6, R-7, R-12 y R-15 (Fase 3); R-8 y R-16 (Fase 4). Limitación aceptada: R-4 (una sola sesión de edición). Documentado: R-14.
+
+## 13. Conexión con React (Fase 3.1)
+
+| Archivo | Responsabilidad |
+|---|---|
+| `estado/agenda.ts` | `crearAgenda()` y la instancia única `agendaDeLaAplicacion`. Sin React. Inicializa una vez (`iniciar` idempotente), crea el motor solo con datos utilizables, expone la instantánea y `ejecutar`, y avisa a los suscriptores **solo cuando el motor confirma** |
+| `estado/AgendaProvider.tsx` | Contexto y hooks: `AgendaProvider` (llama a `iniciar` en un efecto, inmune al doble efecto de StrictMode), `useAgenda` y `useFaseAgenda` (`useSyncExternalStore`: se vuelve a renderizar en cada confirmación y se da de baja al desmontar) |
+| `components/layout/EstadoArranque.tsx` | Cargando, fallo del guardado inicial (con «Probar de nuevo»), copia dañada, formato desconocido y versión anterior. Sin borrar ni modificar datos |
+| `pages/Inicio.tsx`, `Pizarron.tsx`, `ListaSinContacto.tsx` | Muestran el estado confirmado con `organizacionesActivas`, `organizacionesPorEtapa`, `conteoPorEtapa` y `organizacionesSinContacto` (y su cantidad), con «hoy» del reloj de la agenda (America/Montevideo) |
+
+| Fase de la agenda | Motor | Pantalla |
+|---|---|---|
+| `iniciando` | No | «Cargando la agenda…» |
+| `lista` (`sembrado` / `existente`) | Sí, único | Pizarrón con datos confirmados |
+| `fallo-guardado` | No | Aviso y «Probar de nuevo» (`reintentar`). La clave sigue sin existir |
+| `no-utilizable` (`invalida`, `formato-desconocido`, `pendiente-migracion`) | No | Aviso, sin reintento; los datos no se tocan. La migración y la restauración llegarán en la Fase 4 |
+
+- Sin motor, `ejecutar` devuelve `no-disponible` y no escribe nada. Los componentes no mutan entidades: el estado está congelado y no hay reglas de negocio en React.
+- Pruebas de componentes: **`jsdom`** (dependencia de desarrollo, la única nueva) para renderizar en Vitest con `react-dom/client` y el `act` de React 18.3. No entra en la compilación de la aplicación.

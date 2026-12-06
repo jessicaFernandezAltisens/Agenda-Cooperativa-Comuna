@@ -1,18 +1,25 @@
-import { useState } from "react";
 import { Encabezado } from "@/components/layout/Encabezado";
-import { Pizarron } from "@/components/layout/Pizarron";
+import { EstadoArranque } from "@/components/layout/EstadoArranque";
 import { ListaSinContacto } from "@/components/layout/ListaSinContacto";
-import { leerEstado } from "@/lib/storage";
+import { Pizarron } from "@/components/layout/Pizarron";
+import { useAgenda, useFaseAgenda } from "@/estado/AgendaProvider";
+import {
+  conteoPorEtapa,
+  organizacionesActivas,
+  organizacionesPorEtapa,
+  organizacionesSinContacto,
+} from "@/lib/consultas";
 
 const avisoClase =
   "mb-6 inline-block rounded-md border-2 border-carbon bg-blanco px-3 py-2 shadow-pizarron-sm";
 
+/**
+ * Pizarrón inicial. Lee el estado CONFIRMADO de la agenda y lo muestra mediante las consultas de dominio
+ * (nada derivado se guarda). Sin motor operativo, muestra el estado de arranque y ningún dato provisional.
+ */
 export function Inicio() {
-  const [lectura] = useState(leerEstado);
-  const organizaciones = lectura.estado === "valida" ? lectura.datos.organizaciones : [];
-  // Las archivadas no entran en listas ni contadores activos.
-  const activas = organizaciones.filter((o) => o.archivadaEn === null);
-  const copiaNoUsable = lectura.estado !== "valida" && lectura.estado !== "inexistente";
+  const agenda = useAgenda();
+  const fase = useFaseAgenda();
 
   return (
     <>
@@ -21,18 +28,23 @@ export function Inicio() {
       </a>
       <Encabezado />
       <main id="pizarron" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        {copiaNoUsable ? (
-          <p role="status" className={avisoClase}>
-            No pudimos usar los datos guardados. Quedaron intactos.
-          </p>
+        {fase.fase !== "lista" ? (
+          <EstadoArranque fase={fase} onReintentar={agenda.reintentar} />
         ) : (
-          organizaciones.length === 0 && (
-            <p className={avisoClase}>Todavía no cargaste ninguna organización.</p>
-          )
+          <Pizarra estado={fase.estado} hoy={agenda.hoy()} />
         )}
-        <ListaSinContacto />
-        <Pizarron organizaciones={activas} />
       </main>
+    </>
+  );
+}
+
+function Pizarra({ estado, hoy }: { estado: Parameters<typeof organizacionesActivas>[0]; hoy: string }) {
+  const activas = organizacionesActivas(estado);
+  return (
+    <>
+      {activas.length === 0 && <p className={avisoClase}>Todavía no cargaste ninguna organización.</p>}
+      <ListaSinContacto organizaciones={organizacionesSinContacto(estado, hoy)} hoy={hoy} />
+      <Pizarron porEtapa={organizacionesPorEtapa(estado)} conteo={conteoPorEtapa(estado)} />
     </>
   );
 }

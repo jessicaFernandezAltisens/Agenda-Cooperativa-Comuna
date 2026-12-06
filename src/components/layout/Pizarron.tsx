@@ -1,20 +1,24 @@
-import { ETAPAS } from "@/config/etapas";
+import { ETAPAS, type EtapaId } from "@/config/etapas";
+import type { ConteoPorEtapa } from "@/types/derivados";
 import type { Organizacion } from "@/types/organizacion";
 import { EtiquetaEtapa } from "@/components/ui/EtiquetaEtapa";
 
 interface Props {
-  organizaciones: readonly Organizacion[];
+  /** Organizaciones activas agrupadas por etapa (consulta `organizacionesPorEtapa`). */
+  porEtapa: Readonly<Record<EtapaId, readonly Organizacion[]>>;
+  /** Cantidad de activas por etapa (consulta `conteoPorEtapa`), derivada de los registros fuente. */
+  conteo: ConteoPorEtapa;
 }
 
 /** Columnas por etapa. En 360 px se apilan; en pantallas anchas, una al lado de la otra. */
-export function Pizarron({ organizaciones }: Props) {
+export function Pizarron({ porEtapa, conteo }: Props) {
   return (
     <ul
       className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-5"
       aria-label="Etapas de la relación"
     >
       {ETAPAS.map((etapa) => {
-        const cantidad = organizaciones.filter((c) => c.etapa === etapa.id).length;
+        const cantidad = conteo[etapa.id];
         const idTitulo = `etapa-${etapa.id}`;
         return (
           <li key={etapa.id}>
@@ -27,7 +31,7 @@ export function Pizarron({ organizaciones }: Props) {
                   </h2>
                   <p className="font-titulo text-xl font-bold">
                     <span aria-hidden="true">{cantidad}</span>
-                    <span className="sr-only">{cantidad} organizaciones</span>
+                    <span className="sr-only">{cantidad} {cantidad === 1 ? "organización" : "organizaciones"}</span>
                   </p>
                 </div>
                 <p className="mt-2 text-sm">{etapa.descripcion}</p>
@@ -37,8 +41,19 @@ export function Pizarron({ organizaciones }: Props) {
                     : `Límite: ${etapa.limiteDias} días sin contacto`}
                 </p>
               </div>
-              <div className="flex flex-1 items-center justify-center p-4 text-center text-sm text-carbon/70">
-                {cantidad === 0 && <p>Nada por acá todavía.</p>}
+              <div className="flex flex-1 flex-col p-4 text-sm">
+                {cantidad === 0 ? (
+                  <p className="m-auto text-center text-carbon/70">Nada por acá todavía.</p>
+                ) : (
+                  <ul className="flex flex-col gap-2" aria-label={`Organizaciones en ${etapa.nombre}`}>
+                    {porEtapa[etapa.id].map((o) => (
+                      <li key={o.id} className="rounded border border-carbon/30 bg-papel px-2 py-1.5">
+                        <span className="block font-medium leading-snug">{o.nombre}</span>
+                        <span className="block text-xs text-carbon/80">{o.localidad ?? "Sin localidad"}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </section>
           </li>
