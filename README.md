@@ -4,7 +4,7 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 2.2, reglas de organizaciones, pendiente de aprobación.** Están hechas la estructura base, la identidad visual, el modelo de datos (tipos, persistencia y validación de copias), la infraestructura del motor y las reglas para crear, editar y archivar organizaciones. Todavía no hay reglas de etapas, contactos, propuestas ni solicitudes, ni semilla, ni pantallas de gestión.
+**Estado: Fase 2.3, etapas y seguimiento, pendiente de aprobación.** Están hechas la estructura base, la identidad visual, el modelo de datos (tipos, persistencia y validación de copias), la infraestructura del motor, las reglas de organizaciones (crear, editar, archivar), el cambio de etapa, el registro de contacto y el cálculo de «Sin contacto» con sus consultas. Todavía no hay reglas de propuestas ni solicitudes, ni semilla, ni pantallas de gestión.
 
 Stack: Vite + React 18 + TypeScript + Tailwind CSS 3.
 Datos: solo `localStorage`, en una única clave (`agenda-comuna:estado`). No hay backend ni servicios externos; las tipografías van empaquetadas con `@fontsource`.
@@ -49,11 +49,13 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     ├── lib/
     │   ├── storage.ts             # lectura clasificada y escritura protegida de la clave única
     │   ├── validacion.ts          # validación de integridad de copias v1/v2
-    │   ├── consultas.ts           # consultas de lectura (organizaciones activas)
+    │   ├── seguimiento.ts         # días sin contacto y marca «Sin contacto» (calculados)
+    │   ├── consultas.ts           # consultas derivadas: activas, por etapa, contadores, «Sin contacto»
     │   └── perfilActivo.tsx       # perfil de demo elegido (en memoria)
     ├── motor/                     # motor de reglas y reglas de negocio implementadas
     │   ├── motor.ts · reglas.ts · tipos.ts
     │   ├── reglasOrganizaciones.ts      # crear, editar y archivar organizaciones
+    │   ├── reglasSeguimiento.ts         # cambiar etapa y registrar contacto
     │   └── persistencia.ts · reloj.ts   # adaptador inyectable y reloj inyectable
     ├── types/                     # modelo de datos
     │   ├── comun.ts · organizacion.ts
@@ -96,7 +98,7 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
 | Finalizado | Sin límite |
 | En pausa | Sin límite |
 
-«Sin contacto» no es una etapa: es una marca que calcula la app (todavía no activa). Finalizado y En pausa nunca la reciben.
+«Sin contacto» no es una etapa: es una marca que calcula la app (`lib/seguimiento.ts`; todavía no se muestra en pantalla). Finalizado y En pausa nunca la reciben.
 
 ## Tipos de organización
 

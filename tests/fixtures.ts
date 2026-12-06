@@ -400,3 +400,34 @@ export function copiaConSolicitudRechazada(motivoDecision: string | null = "El r
   });
   return c;
 }
+
+/**
+ * Fase 2.3 · Caso de aceptación aislado: Federación de Cooperativas del Litoral (ejemplo),
+ * en Propuesta enviada, con último contacto hace 18 días respecto de HOY (2026-12-04 → 2026-11-16).
+ */
+export function federacionLitoral(): Copia {
+  return {
+    schemaVersion: 2,
+    revision: 0,
+    organizaciones: [
+      {
+        id: "org_federacion_litoral",
+        version: 1,
+        nombre: "Federación de Cooperativas del Litoral (ejemplo)",
+        tipo: "cooperativa-segundo-grado",
+        localidad: "Paysandú",
+        contactoRol: "Secretaría de Relaciones",
+        areaTrabajo: "analisis-economico",
+        etapa: "propuesta-enviada",
+        fechaUltimoContacto: "2026-11-16",
+        creadaEn: T("2026-09-01"),
+        archivadaEn: null,
+      },
+    ],
+    propuestas: [],
+    solicitudes: [],
+    eventos: [],
+    comandosAplicados: [],
+    antecedentesRechazados: [],
+  };
+}

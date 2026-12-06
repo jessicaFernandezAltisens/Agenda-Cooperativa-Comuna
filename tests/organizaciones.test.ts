@@ -296,14 +296,32 @@ describe("Fase 2.2 · Permisos, doble envío y persistencia", () => {
     expect(motor.estado()!.organizaciones.filter((o) => o.id === "org_nueva")).toHaveLength(1);
   });
 
-  it("O26. comandos que no son de organizaciones siguen sin regla en esta fase", () => {
-    const { motor } = preparar();
-    const base = { actor: "act_operacion", instante: INSTANTE, entidad: { tipo: "organizacion", id: "org_b" }, revisionEsperada: 1 };
-    expect(motor.ejecutar({ ...base, id: "cmd_o26a", tipo: "cambiar-etapa", datos: { etapa: "en-pausa" } })).toMatchObject({
-      codigo: "regla-incumplida",
-    });
-    expect(motor.ejecutar({ ...base, id: "cmd_o26b", tipo: "registrar-contacto", datos: { fecha: "2026-12-04" } })).toMatchObject({
-      codigo: "regla-incumplida",
-    });
+  // Fase 2.3: cambiar-etapa y registrar-contacto ya tienen regla; O26 comprueba ahora los comandos aún fuera de alcance.
+  it("O26. comandos fuera del alcance actual (propuestas y solicitudes) siguen sin regla", () => {
+    const { motor, registro } = preparar();
+    const base = { actor: "act_operacion", instante: INSTANTE, revisionEsperada: 0 };
+    expect(
+      motor.ejecutar({
+        ...base,
+        id: "cmd_o26a",
+        tipo: "crear-propuesta",
+        entidad: { tipo: "propuesta", id: "prp_nueva" },
+        datos: { organizacionId: "org_b", importe: null },
+      }),
+    ).toMatchObject({ codigo: "regla-incumplida", detalle: expect.stringContaining("todavía no está disponible") });
+    expect(
+      motor.ejecutar({
+        ...base,
+        id: "cmd_o26b",
+        tipo: "crear-solicitud",
+        entidad: { tipo: "solicitud", id: "sol_nueva" },
+        datos: {
+          partida: { entidad: { tipo: "organizacion", id: "org_b" }, versionPartida: 1 },
+          cambios: { tipo: "correccion", campos: { contactoRol: "Tesorería" } },
+          motivo: "Rol mal cargado",
+        },
+      }),
+    ).toMatchObject({ codigo: "regla-incumplida", detalle: expect.stringContaining("todavía no está disponible") });
+    expect(registro.intentos).toBe(0);
   });
 });

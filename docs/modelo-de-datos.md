@@ -199,6 +199,7 @@ Orden de comprobación: **primero la idempotencia, después la versión**.
 | `motor.ts` | `crearMotor({ adaptador, reloj, reglas, generarIdEvento })` → `ejecutar`, `estado`, `lectura`, `suscribir` |
 | `reglas.ts` | Registro de reglas por tipo de comando. Un comando sin regla se rechaza con `regla-incumplida` |
 | `reglasOrganizaciones.ts` | Reglas de crear, editar y archivar organizaciones (Fase 2.2) |
+| `reglasSeguimiento.ts` | Reglas de cambiar etapa y registrar contacto (Fase 2.3) |
 | `tipos.ts` | Contexto de regla (solo lectura), efectos, resultados de regla y de ejecución |
 | `persistencia.ts` | Adaptador `leer` / `guardar`; el real usa `leerEstado` y `guardarEstado` (clave única) |
 | `reloj.ts` | Reloj inyectable; «hoy» en America/Montevideo e instantes en UTC |
@@ -239,6 +240,21 @@ Solo Operación (`config/permisos.ts`). Revisor y Auditor reciben `sin-permiso` 
 - Un nombre repetido se rechaza con `regla-incumplida`. Un dato fuera de catálogo, vacío o con fecha futura se rechaza con `datos-invalidos`.
 - `organizacionesActivas` (`lib/consultas.ts`) excluye las archivadas de las consultas activas. No hay desarchivado: no está en el modelo.
 - La edición no toca propuestas comerciales, decisiones ni correcciones confirmadas: solo la organización, y su historial anterior queda intacto en los eventos.
+- **R-5, resuelto (Fase 2.3), decisión técnica** de protección del archivo lógico, no requisito literal del briefing: una organización archivada no admite `editar-organizacion`, `cambiar-etapa` ni `registrar-contacto` (`regla-incumplida`). Su historial y sus referencias se conservan. No hay desarchivado.
+
+### 6.4 Etapas, seguimiento y registro de contacto (Fase 2.3)
+
+| Comando | Regla | Resultado |
+|---|---|---|
+| `cambiar-etapa` | La estructura ya rechaza Finalizado, que solo se alcanza con un cierre aprobado (A-1; Fase 2.5). Se rechaza la misma etapa actual [T] y una organización archivada (R-5). Cualquier otra transición está permitida: En pausa desde cualquier etapa [B] y salida de Finalizado hacia cualquier etapa (A-2) | Solo cambia `etapa`. La fecha de último contacto, los demás datos y las propuestas con sus decisiones no cambian |
+| `registrar-contacto` | `datos.fecha` debe ser exactamente «hoy» del reloj del motor en America/Montevideo [B]. Una fecha anterior se rechaza (`regla-incumplida`) y una futura ya la rechaza la estructura. No se admite en archivadas (R-5) | Solo cambia `fechaUltimoContacto` = hoy; la etapa se mantiene [B]; días sin contacto = 0 |
+
+**Cálculo** (`lib/seguimiento.ts`), funciones puras que nunca se guardan [B]:
+- `diasEntre` y `diasSinContacto`: diferencia de **días de calendario** entre `fechaUltimoContacto` y «hoy» (`hoyDe(reloj)`, America/Montevideo), no períodos de 24 horas.
+- `estadoContacto` (tipo `EstadoContacto`): `sinContacto` solo si los días **superan** el límite de la etapa (30 · 15 · 21). Nunca en Finalizado, En pausa ni en una archivada.
+- Fecha ausente: el modelo exige `fechaUltimoContacto` (real y no futura) en toda organización, así que ese caso no existe y no se representa.
+
+**Consultas** (`lib/consultas.ts`), siempre derivadas de los registros fuente, sin contadores guardados: `organizacionesActivas`, `organizacionesPorEtapa`, `conteoPorEtapa` (`ConteoPorEtapa`), `seguimientoActivas` (días y marca de cada activa), `organizacionesSinContacto` (de más a menos días) y `cantidadSinContacto`. Al consultarse sobre el nuevo estado confirmado, reflejan cada cambio en el acto. La conexión reactiva con las pantallas llegará en la Fase 3.
 
 **D-3, verificado (Fase 1.4).** En la única operación que afecta a dos registros (`decidir-solicitud` aprobada), la validación exige que la `revisionEsperada` coincida con la versión de la solicitud **y** que el evento sobre la organización parta exactamente de `versionPartida` (prueba V1). Un historial con una aprobación sobre una organización que cambió después de la partida se rechaza. El motor, cuando exista, debe comprobar las dos versiones antes de aplicar.
 
@@ -329,7 +345,10 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | **Subtotal `storage.test.ts`** | **88** |
 | Fase 2.1 · Motor (`tests/motor.test.ts`): ejecución E1–E5, idempotencia I1–I7, rechazos R1m–R6m, persistencia P1m–P4m, adaptador real L1 | 23 |
 | Fase 2.2 · Organizaciones (`tests/organizaciones.test.ts`): O1–O26 | 26 |
-| **Total** | **137** |
+| Fase 2.3 · Seguimiento (`tests/seguimiento.test.ts`): S1–S6, D1 (6 casos)–D6, C1–C3, Q1, G1–G5, F1 (caso de aceptación de la Federación) | 27 |
+| **Total** | **164** |
+
+Fase 2.3: O26 se adaptó porque `cambiar-etapa` y `registrar-contacto` ya tienen regla. Comprueba lo mismo (los comandos fuera de alcance siguen sin regla) con `crear-propuesta` y `crear-solicitud`.
 
 Fase 1.4: los datos de prueba compartidos añaden `motivo: null` a las decisiones de solicitud y a los datos de `decidir-solicitud`. H3f solo añade `motivo: null` a los datos que sustituye; comprueba lo mismo y espera el mismo error.
 
@@ -359,7 +378,8 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-1 | Formato v2: `crear-propuesta` y `decidir-solicitud` exigen claves nuevas, y las decisiones de solicitud exigen `motivo`, sin cambiar `schemaVersion`. No requiere migración porque la app nunca ha escrito una copia (no hay semilla ni pantallas que llamen a `guardarEstado`). Cualquier copia v2 o v1 anterior escrita a mano sin esas claves se rechazaría entera; no se reparan con valores inventados |
 | R-2 | **Resuelto (Fase 1.5).** El evento de ajuste o cierre conserva exactamente `Solicitud.motivo` |
 | R-3 | Idempotencia de los rechazos en uso tras recargar: implementada según la sección 6.1. El límite sigue **pendiente de validación frente al criterio de aceptación 10** |
-| R-5 | El modelo no prohíbe editar una organización archivada; la interfaz no la mostrará. Si debe prohibirse en el motor, requiere decisión |
+| R-5 | **Resuelto (Fase 2.3)**: el motor rechaza la edición, el cambio de etapa y el registro de contacto sobre organizaciones archivadas (sección 6.3) |
+| R-8 | `registrar-contacto` lleva la fecha en el comando y debe ser «hoy». Si un fallo de persistencia se reintenta con el mismo id después de medianoche (Montevideo), el reintento se rechaza (`regla-incumplida`): la interfaz deberá emitir un comando nuevo con la fecha del día |
 | R-6 | Una edición con los mismos valores genera un evento sin cambios reales. El modelo lo admite; rechazarla sería una regla nueva |
 | R-7 | El modelo admite `localidad: ""`; la interfaz debe enviar `null` cuando no haya localidad. Que `contactoRol` sea un rol y no un nombre personal no se puede comprobar automáticamente |
 | R-4 | D-10 (pestañas) pospuesta. El motor trabaja sobre su estado confirmado en memoria: si otra pestaña guarda entretanto, la siguiente escritura de esta pestaña la sustituiría sin detectarlo. La revisión esperada solo protege frente al estado que conoce cada pestaña |

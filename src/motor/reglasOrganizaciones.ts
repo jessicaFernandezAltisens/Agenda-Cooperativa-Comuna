@@ -49,9 +49,16 @@ const crearOrganizacion: ReglaComando<"crear-organizacion"> = (ctx) => {
   return ctx.aplicar({ entidad, estadoNuevo: organizacion, efecto: "Organización creada en Consulta" });
 };
 
+/**
+ * R-5 (decisión técnica de protección del archivo lógico, Fase 2.3; no es un requisito literal del briefing):
+ * una organización archivada no admite modificaciones ordinarias (editar, cambiar etapa, registrar contacto).
+ */
+export const RECHAZO_ARCHIVADA = "La organización está archivada: no admite modificaciones ordinarias.";
+
 const editarOrganizacion: ReglaComando<"editar-organizacion"> = (ctx) => {
   const { entidad, datos } = ctx.comando;
   const actual = ctx.buscar(entidad) as Organizacion;
+  if (actual.archivadaEn !== null) return ctx.rechazar("regla-incumplida", RECHAZO_ARCHIVADA);
   if (datos.campos.nombre !== undefined) {
     const duplicada = nombreEnUso(ctx.estado, datos.campos.nombre, actual.id);
     if (duplicada) return ctx.rechazar("regla-incumplida", rechazoNombre(duplicada));
