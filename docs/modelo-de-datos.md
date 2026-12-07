@@ -900,7 +900,11 @@ Pantallas revisadas en Chromium, sin errores ni avisos de consola y sin desplaza
 
 Sigue siendo válida la evidencia de accesibilidad de la Fase 3.9 (axe-core con 0 incumplimientos, teclado y retorno del foco), porque desde entonces no hay cambios en el código. No se declara la conformidad completa con WCAG 2.2 AA.
 
-**Observación O-1 (texto, pendiente de autorización).** En «Cambiar etapa» aparece: «Para finalizar esta organización necesitás una revisión: una solicitud de cierre que aprueba un Revisor» (`CambiarEtapa.tsx`). Es la misma ambigüedad con «revisión comercial» que la Fase 3.9 corrigió en el aviso de Finalizado. No impide ningún flujo. No se ha corregido porque la Fase 3.10 no admite cambios en la interfaz.
+**Observación O-1 (texto) · Corregida en la Fase 3.10.1.**
+
+- *Descripción, tal como se registró en la Fase 3.10:* en «Cambiar etapa» aparecía «Para finalizar esta organización necesitás una revisión: una solicitud de cierre que aprueba un Revisor» (`CambiarEtapa.tsx`). Era la misma ambigüedad con «revisión comercial» que la Fase 3.9 corrigió en el aviso de Finalizado. No impedía ningún flujo. No se corrigió entonces porque la Fase 3.10 no admitía cambios en la interfaz.
+- *Resolución (Fase 3.10.1, autorizada):* el texto pasa a ser «Para finalizar esta organización tenés que solicitar un cierre. Un Revisor deberá aprobarlo.» Se conserva el aviso adicional al salir de Finalizado. No cambian los botones, los permisos ni el comportamiento.
+- *Pruebas:* EC7 y SO12, que comprobaban el texto anterior literalmente, ahora comprueban el nuevo y mantienen sus demás verificaciones. Siguen siendo 557 pruebas.
 
 ### 22.6 Matriz de aceptación al cierre de la Fase 3
 

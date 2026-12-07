@@ -4,7 +4,7 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 3 integrada en `main` (Fase 3.10), pendiente de la aprobación del cierre definitivo.** La demostración local es funcional de punta a punta para los tres perfiles. Siguen pendientes la Fase 4 (migración v1 → v2, restauración de copias, R-8, R-16 y cero escrituras ante conflictos de versión), la Fase 5 (exportación CSV/JSON y conciliación) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 22; criterios oficiales en `docs/criterios-de-aceptacion.md`.
+**Estado: Fase 3 integrada definitivamente en `main` (Fases 3.10 y 3.10.1).** La demostración local es funcional de punta a punta para los tres perfiles. Siguen pendientes la Fase 4 (migración v1 → v2, restauración de copias, R-8, R-16 y cero escrituras ante conflictos de versión), la Fase 5 (exportación CSV/JSON y conciliación) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 22; criterios oficiales en `docs/criterios-de-aceptacion.md`.
 
 ## Estado de la Fase 3
 
