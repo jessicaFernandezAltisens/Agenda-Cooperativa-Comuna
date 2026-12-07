@@ -5,6 +5,7 @@ import { ListaSinContacto } from "@/components/layout/ListaSinContacto";
 import { Pizarron } from "@/components/layout/Pizarron";
 import { FichaOrganizacion } from "@/components/organizaciones/FichaOrganizacion";
 import { FormularioOrganizacion } from "@/components/organizaciones/FormularioOrganizacion";
+import { HistorialMovimientos } from "@/components/historial/HistorialMovimientos";
 import { BarraFiltros } from "@/components/panel/BarraFiltros";
 import { OrganizacionesArchivadas, SinResultados } from "@/components/panel/OrganizacionesArchivadas";
 import { ResumenGeneral } from "@/components/panel/ResumenGeneral";
@@ -24,6 +25,7 @@ import {
   organizacionPorId,
   type FiltrosOrganizaciones,
 } from "@/lib/consultas";
+import { FILTROS_HISTORIAL_INICIALES, type FiltrosHistorial } from "@/lib/historial";
 import { usePerfilActivo } from "@/lib/perfilActivo";
 import type { OrganizacionId } from "@/types/organizacion";
 import type { PersistenciaV2 } from "@/types/persistencia";
@@ -41,6 +43,8 @@ type Vista =
   /** `desde`: a dónde vuelve la ficha (Fase 3.7: las archivadas vuelven a su vista). */
   | { readonly tipo: "ficha"; readonly id: OrganizacionId; readonly aviso?: string; readonly desde?: "pizarron" | "archivadas" }
   | { readonly tipo: "archivadas"; readonly enfocar?: OrganizacionId }
+  /** Fase 3.8: historial; `volverA` es la ficha desde la que se abrió (acceso contextual). */
+  | { readonly tipo: "historial"; readonly volverA?: { readonly id: OrganizacionId; readonly desde?: "pizarron" | "archivadas" } }
   | { readonly tipo: "editar"; readonly id: OrganizacionId }
   | { readonly tipo: "nueva" };
 
@@ -80,6 +84,20 @@ function Panel({ estado }: { estado: Readonly<PersistenciaV2> }) {
   // Fase 3.7: búsqueda y filtros, solo en memoria (se conservan al ir y volver de una ficha; no se guardan).
   const [filtrosActivas, setFiltrosActivas] = useState<FiltrosOrganizaciones>(FILTROS_INICIALES);
   const [filtrosArchivadas, setFiltrosArchivadas] = useState<FiltrosOrganizaciones>(FILTROS_INICIALES);
+  const [filtrosHistorial, setFiltrosHistorial] = useState<FiltrosHistorial>(FILTROS_HISTORIAL_INICIALES);
+
+  if (vista.tipo === "historial") {
+    const volverA = vista.volverA;
+    return (
+      <HistorialMovimientos
+        estado={estado}
+        filtros={filtrosHistorial}
+        onFiltros={setFiltrosHistorial}
+        textoVolver={volverA ? "← Volver a la ficha" : "← Volver al pizarrón"}
+        onVolver={() => setVista(volverA ? { tipo: "ficha", id: volverA.id, desde: volverA.desde } : { tipo: "pizarron" })}
+      />
+    );
+  }
 
   if (vista.tipo === "nueva") {
     return (
@@ -135,6 +153,11 @@ function Panel({ estado }: { estado: Readonly<PersistenciaV2> }) {
         textoVolver={aArchivadas ? "← Volver a archivadas" : undefined}
         onVolver={() => setVista(aArchivadas ? { tipo: "archivadas", enfocar: vista.id } : { tipo: "pizarron", enfocar: vista.id })}
         onEditar={() => setVista({ tipo: "editar", id: vista.id })}
+        onHistorial={() => {
+          // Acceso contextual: el historial se abre filtrado por esta organización (sus propuestas y solicitudes incluidas).
+          setFiltrosHistorial({ ...FILTROS_HISTORIAL_INICIALES, organizacionId: vista.id });
+          setVista({ tipo: "historial", volverA: { id: vista.id, desde: vista.desde } });
+        }}
         onArchivada={() =>
           setVista({ tipo: "ficha", id: vista.id, aviso: "Archivamos la organización. Sus antecedentes siguen guardados." })
         }
@@ -198,6 +221,7 @@ function Pizarra({
         conteo={conteoPorEtapa(estado)}
         archivadas={organizacionesArchivadas(estado).length}
         onArchivadas={() => setVista({ tipo: "archivadas" })}
+        onHistorial={() => setVista({ tipo: "historial" })}
       />
       <SolicitudesPorRevisar datos={estado} onAbrir={abrir} />
       <ListaSinContacto

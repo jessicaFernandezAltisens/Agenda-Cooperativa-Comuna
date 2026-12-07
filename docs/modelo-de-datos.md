@@ -478,7 +478,11 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 3.6 · Correcciones, ajustes y cierres (`tests/solicitudesUi.test.tsx`, jsdom, motor integrado): SO1–SO34 y casos de aceptación SO35A–SO35E | 39 |
 | **Subtotal hasta la Fase 3.6** | **458** |
 | Fase 3.7 · Buscador, filtros, panel y archivadas (`tests/panelFiltros.test.tsx`, jsdom, motor integrado, `setInterval` simulado): BF1–BF34 | 34 |
-| **Total** | **492**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 3.7** | **492** |
+| Fase 3.8 · Historial de movimientos (`tests/historialUi.test.tsx`, jsdom, motor integrado, reloj inyectable): HM1–HM32 y casos HM33A–HM33G | 39 |
+| **Total** | **531**, sin fallos esperados, omitidas ni pendientes |
+
+Fase 3.8: se adaptó una comprobación anterior. BF19 enumeraba los botones permitidos en la ficha archivada; ahora admite también «Historial de movimientos», que es navegación de solo lectura. Pruebas de control: 16 regresiones introducidas a propósito (día en UTC, límites exclusivos, intervalo sin validar, desempate invertido, organización sin sus propuestas ni solicitudes, rechazados sin filtrar, rechazados contados como movimientos, cierre clasificado como corrección, motivo del evento tomado de la decisión, «sin antecedente» mostrado como 0, efecto sobre cantidades ausente, eventos del mismo comando ocultos, revisión global confundida con la versión, archivadas fuera del selector, acceso contextual sin preselección, vuelta a la ficha rota); todas hicieron fallar al menos una de HM1–HM33G. Una primera versión de una mutación tenía un error de sintaxis y se sustituyó por otra válida.
 
 Fase 3.7: se adaptaron cuatro comprobaciones anteriores al nuevo panel, sin cambiar lo que verifican. AC9 (ningún selector de perfil en el panel), EC10 y EC12 (registrar contacto no abre formularios) excluyen ahora los controles del buscador y los filtros (`[data-filtros]`). SO22 esperaba que «Ver ficha» no existiera para una archivada porque R-19 estaba abierto; con R-19 resuelto, comprueba que existe. Pruebas de control: 15 regresiones introducidas a propósito (búsqueda sin normalizar, solo por prefijo, tipo ignorado, OR en vez de AND, archivadas en el pizarrón, resumen global con los filtrados, «Sin contacto» filtrado, filtros guardados en localStorage, ficha archivada que vuelve al pizarrón, «Limpiar filtros» incompleto, Escape que no borra, columnas que no indican el filtrado, fecha de archivo oculta, sin ficha archivada desde «Solicitudes por revisar», sin aviso de alcance global); todas hicieron fallar al menos una de BF1–BF34. Dos no se detectaban al principio y se reforzaron BF11 y BF15.
 
@@ -541,7 +545,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-12 | La interfaz no usaba `inicializarAlmacen` | — | **Resuelto (Fase 3.1)** | La agenda inicializa una sola vez antes de crear el motor; sin motor ni datos provisionales ante `fallo-guardado` o `no-utilizable` (sección 13) | — | Carga inicial |
 | R-13 | Edición directa de una organización en Finalizado sin Revisor | — | **Resuelto respecto a la edición genérica directa** (Fase 2.7.1) | `editar-organizacion` rechazado en Finalizado; los datos se corrigen con una solicitud de ajuste. Siguen abiertas, por decisiones aprobadas, `registrar-contacto` (solo fecha de hoy) y la salida de Finalizado (A-2, trazada; volver exige otro cierre del Revisor) | — | Cierres y correcciones |
 | R-14 | El estado base de la semilla (revisión 0) contiene fechas posteriores al primer antecedente: propuestas creadas a −20, −18 y −3 días y siete contactos posteriores a −40 | Bajo: los antecedentes son coherentes entre sí; afecta a una reconstrucción «a una fecha» anterior | **Documentado como limitación de la base sintética** (sección 7.5) | Base sintética sin fecha de corte histórica única; sin eventos inventados | Fase 3 (historial por período, R-15) | Historial por período |
-| R-15 | **Nuevo (Fase 2.7).** El briefing pide historial por registro **y período**; hoy solo existe `historialDeRegistro` | Bajo | Abierto | Añadir una consulta pura por período al construir el historial | Fase 3 | Historial |
+| R-15 | **Nuevo (Fase 2.7).** El briefing pide historial por registro **y período**; solo existía `historialDeRegistro` | — | **Resuelto (Fase 3.8)** | Consulta central `consultarHistorial` (organización, tipo de registro y período en días de Montevideo, inclusivos) y vista «Historial de movimientos» de solo lectura; los datos iniciales sin evento (R-14) se muestran como «Sin antecedente disponible» | — | Historial |
 | R-16 | Si el registro técnico de un rechazo falla y se recarga antes de reenviarlo, el comando se vuelve a evaluar (no había resultado permanente) | Bajo: solo con un fallo del almacenamiento | **Abierto**, no cerrado definitivamente | El rechazo se devuelve con `registroPendiente` y la interfaz conserva el id y el borrador para reenviarlo | **Fase 4** (recuperación) | CA-10 (caso límite) |
 | R-17 | **Nuevo (Fase 3.1).** «Hoy» se calculaba al renderizar: con la página abierta después de medianoche (Montevideo), los días sin contacto no se actualizaban hasta el siguiente cambio confirmado o recarga | — | **Resuelto (Fase 3.4)** | `CalendarioProvider` (sección 16): un único temporizador por minuto más comprobación al recuperar el foco, al volver a una pestaña oculta y en `pageshow`; usa `agenda.hoy()` (America/Montevideo, reloj inyectable). No escribe ni genera eventos | — | «Sin contacto» |
 | R-22 | **Nuevo (Fase 3.6).** Se pueden crear varias solicitudes pendientes iguales sobre la misma organización (por ejemplo, dos cierres) | Bajo: ruido; aprobar la segunda la rechaza el motor por conflicto o porque ya está en Finalizado | Abierto, aceptado por el modelo | La interfaz lista las pendientes en la ficha y en «Solicitudes por revisar» | Pendiente de decisión | Solicitudes |
@@ -560,7 +564,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 
 **No se declaran cumplidos** los criterios que requieren validación desde la interfaz (Fase 3: pantallas, filtros, CSV, «Sin datos», acceso local con aviso, carga inicial R-12), la recuperación (Fase 4: migración v1 → v2, restauración de copias, R-8, R-16) o la conciliación (contadores frente a registros fuente y detalle de diferencias).
 
-**Riesgos que siguen abiertos:** R-6, R-7, R-12 y R-15 (Fase 3); R-8 y R-16 (Fase 4). Limitación aceptada: R-4 (una sola sesión de edición). Documentado: R-14.
+**Riesgos que siguen abiertos (al cierre de la Fase 2):** R-6, R-7, R-12 y R-15 (Fase 3); R-8 y R-16 (Fase 4). Limitación aceptada: R-4 (una sola sesión de edición). Documentado: R-14.
 
 ## 13. Conexión con React (Fase 3.1)
 
@@ -731,3 +735,27 @@ Riesgos: R-11 atendido en la interfaz (aviso de desactualizada, conflicto sin ef
 **Decisiones técnicas [T].** Los filtros viven en memoria del panel: se conservan al ir y volver de una ficha y se reinician al cerrar sesión o recargar (no se guardan ni van en la URL). La barra de filtros no aparece si no hay nada que filtrar. Buscar con solo espacios equivale a no buscar.
 
 Riesgos: R-19 resuelto. Sin cambios en R-8, R-16, R-20 ni R-22.
+
+## 20. Historial de movimientos (Fase 3.8)
+
+**Requisitos obligatorios (briefing de la Fase 3.8):** «Historial de movimientos» de solo lectura para los tres perfiles (general, por organización activa o archivada, propuestas y solicitudes) con acceso desde la ficha; por movimiento: evento, comando de origen, instante, acción, registro, perfil y actor, motivo, versiones, estados anterior y nuevo y efecto; filtros por organización y período (Montevideo, inclusivos) combinados, «Limpiar filtros» y cantidad; orden determinista; rechazados aparte; sin inventar antecedentes ni almacenar un historial paralelo. R-15 resuelto.
+
+| Archivo | Responsabilidad |
+|---|---|
+| `lib/historial.ts` | **Consulta central** `consultarHistorial(estado, filtros)` (la reutilizará la conciliación de la Fase 5): `movimientosConfirmados`, `validarPeriodo`, `diaEnMontevideo`, `tieneEventoDeCreacion`. Fuente única: `eventos`, con su comando (`comandosAplicados`) y sus referencias. Nada se guarda |
+| `estado/historialDetalle.ts` | Valores anterior/nuevo disponibles en el evento, efecto sobre cantidades, importes o estados, registro afectado y motivos (evento, original y decisión) |
+| `components/historial/HistorialMovimientos.tsx` | Vista, filtros, cantidad, error de período, estado vacío, aviso de datos iniciales sin alta y sección aparte de comandos rechazados |
+| `components/historial/TarjetaMovimiento.tsx` | Movimiento con «Ver detalle» (ids completos, versiones, revisión global, motivos, eventos del mismo comando) |
+| `pages/Inicio.tsx`, `ResumenGeneral.tsx`, `FichaOrganizacion.tsx` | Acceso desde el panel y desde la ficha (preselecciona la organización y vuelve a la ficha) |
+
+**Acción.** Se deriva del tipo REAL del comando de origen (que se muestra tal cual en el detalle): creación de organización, edición de datos, cambio de etapa, registro de contacto, archivo, creación de propuesta comercial, nueva revisión comercial, decisión comercial, creación de solicitud y decisión de solicitud. En una decisión de solicitud aprobada, el evento sobre la organización es la aplicación: de cierre (pasa a Finalizado), de ajuste (ya estaba en Finalizado) o de corrección. Si un evento no tuviera comando registrado, se muestra «Acción sin comando registrado» (no se inventa).
+
+**Datos.** Versión del registro (anterior → nueva) y revisión global del estado, por separado. Estados anterior y nuevo solo con lo que trae el evento; si no hay estado anterior, «No existía (registro nuevo)» en una creación y «Sin antecedente disponible» en otro caso, nunca cero. Motivos separados: el del evento (en la aplicación, el original de la solicitud, R-2), el original de la solicitud y el de la decisión. Las operaciones con varios eventos muestran su comando común y los otros eventos.
+
+**Período [T].** Día calendario de America/Montevideo del instante del evento; «Desde» y «Hasta» incluidos; «Desde» posterior a «Hasta» se rechaza con un aviso y no se muestran resultados. Orden: instante descendente, después revisión global y después posición en el registro de eventos.
+
+**Rechazados.** Sección aparte «Comandos rechazados (registro técnico)», de solo lectura, con los mismos filtros (por la fecha de registro o, en la semilla, la del intento): código, detalle y «Efecto: ninguno». No se cuentan como movimientos ni se les atribuyen versiones o estados. No se cambió la política de persistencia de rechazos (la corrección de escrituras ante conflictos sigue en la Fase 4).
+
+**Semilla y R-14.** Se comprueban los antecedentes: 6 comandos, 5 aplicados con revisiones 1 a 5, 1 rechazado sin evento y 6 eventos con referencias válidas. Los registros iniciales (revisión 0) no tienen evento de creación: el historial lo indica como «Sin antecedente disponible» del alta, sin fechas inventadas. Lo mismo ocurrirá con una futura copia migrada desde v1 (comprobado con una copia v2 sin eventos de creación; la migración no se implementa).
+
+Riesgos: R-15 resuelto. Sin cambios en R-8, R-16, R-20 ni R-22.

@@ -24,6 +24,8 @@ interface Props {
   onArchivada: () => void;
   /** Fase 3.7: texto del botón de vuelta (p. ej. «← Volver a archivadas»). */
   textoVolver?: string;
+  /** Fase 3.8: abre el historial de movimientos de esta organización (solo lectura, también si está archivada). */
+  onHistorial?: () => void;
 }
 
 const FILAS: readonly CampoEditableOrganizacion[] = ["tipo", "localidad", "areaTrabajo", "contactoRol", "fechaUltimoContacto"];
@@ -36,7 +38,7 @@ const ETIQUETA_FILA: Record<string, string> = {
 };
 
 /** Ficha de consulta con los campos del modelo aprobado. Las acciones se muestran solo a quien puede ejecutarlas. */
-export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolver, onEditar, onArchivada, textoVolver = "← Volver al pizarrón" }: Props) {
+export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolver, onEditar, onArchivada, textoVolver = "← Volver al pizarrón", onHistorial }: Props) {
   const { perfil } = usePerfilActivo();
   const titulo = useRef<HTMLHeadingElement>(null);
   const botonArchivar = useRef<HTMLButtonElement>(null);
@@ -66,6 +68,11 @@ export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolve
       <button type="button" onClick={onVolver} className="boton-secundario mb-4">
         {textoVolver}
       </button>
+      {onHistorial && (
+        <button type="button" onClick={onHistorial} className="boton-secundario mb-4 ml-0 sm:ml-3" data-historial-ficha>
+          Historial de movimientos
+        </button>
+      )}
       <div role="status" className="empty:hidden">
         {avisoVisible && (
           <p className="mb-4 rounded-md border-2 border-carbon bg-oliva-claro px-3 py-2 font-medium">{avisoVisible}</p>

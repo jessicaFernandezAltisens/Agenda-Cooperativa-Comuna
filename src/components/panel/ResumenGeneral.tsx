@@ -5,7 +5,18 @@ import type { ConteoPorEtapa } from "@/types/derivados";
  * Fase 3.7 · Contadores GLOBALES de organizaciones activas (todas, sin búsqueda ni filtros). Se calculan con
  * `conteoPorEtapa` en cada lectura; no se guardan. Se muestran aparte de los resultados filtrados para no confundirlos.
  */
-export function ResumenGeneral({ conteo, archivadas, onArchivadas }: { conteo: ConteoPorEtapa; archivadas: number; onArchivadas: () => void }) {
+export function ResumenGeneral({
+  conteo,
+  archivadas,
+  onArchivadas,
+  onHistorial,
+}: {
+  conteo: ConteoPorEtapa;
+  archivadas: number;
+  onArchivadas: () => void;
+  /** Fase 3.8. */
+  onHistorial: () => void;
+}) {
   const total = ETAPAS.reduce((n, e) => n + conteo[e.id], 0);
   return (
     <section aria-labelledby="resumen-titulo" className="mb-6 rounded-md border-2 border-carbon bg-papel p-4" data-resumen-general>
@@ -25,9 +36,14 @@ export function ResumenGeneral({ conteo, archivadas, onArchivadas }: { conteo: C
           </li>
         ))}
       </ul>
-      <button type="button" onClick={onArchivadas} className="boton-secundario mt-3" data-ir-archivadas>
-        Organizaciones archivadas ({archivadas})
-      </button>
+      <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+        <button type="button" onClick={onArchivadas} className="boton-secundario" data-ir-archivadas>
+          Organizaciones archivadas ({archivadas})
+        </button>
+        <button type="button" onClick={onHistorial} className="boton-secundario" data-ir-historial>
+          Historial de movimientos
+        </button>
+      </div>
     </section>
   );
 }

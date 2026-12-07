@@ -396,7 +396,8 @@ describe("Fase 3.7 · Organizaciones archivadas (R-19)", () => {
     irArchivadas(c);
     abrirArchivada(c, org(1));
     const botones = [...c.querySelector("[data-ficha]")!.querySelectorAll("button")].map((b) => nombreAccesible(b));
-    expect(botones.every((b) => b === "← Volver a archivadas" || b?.startsWith("Ver revisiones"))).toBe(true);
+    // Fase 3.8: «Historial de movimientos» es navegación de solo lectura, no una acción de escritura.
+    expect(botones.every((b) => b === "← Volver a archivadas" || b === "Historial de movimientos" || b?.startsWith("Ver revisiones"))).toBe(true);
     expect(c.querySelector("[data-ficha] input, [data-ficha] select, [data-ficha] textarea")).toBeNull();
     const o = orgDe(agenda, org(1));
     const base = { entidad: { tipo: "organizacion", id: org(1) }, actor: "act_operacion", instante: AHORA, revisionEsperada: o.version };
