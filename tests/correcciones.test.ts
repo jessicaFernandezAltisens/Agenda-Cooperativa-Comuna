@@ -51,6 +51,12 @@ const crearOrg = (id: string, orgId: string) =>
   });
 const tecnicos = (e: PersistenciaV2) => e.antecedentesRechazados.filter((r) => !r.sintetico);
 
+/** Copia escrita por la versión anterior del motor, que registraba los conflictos (Fases 2.7.1–3.10.1). */
+function conConflictoHeredado(e: PersistenciaV2, comando: Copia, detalle: string, conflicto: { versionEsperada: number; versionActual: number }): PersistenciaV2 {
+  const antecedente = { comando, codigo: "conflicto-version", detalle, sintetico: false, registradoEn: AHORA, conflicto };
+  return { ...e, antecedentesRechazados: [...e.antecedentesRechazados, antecedente] } as unknown as PersistenciaV2;
+}
+
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════
 describe("Fase 2.7.1 · R-3: rechazos definitivos registrados", () => {
   it("N1. un rechazo definitivo se registra una vez y se repite tras recargar con el mismo resultado, sin escrituras", () => {
@@ -90,14 +96,22 @@ describe("Fase 2.7.1 · R-3: rechazos definitivos registrados", () => {
   });
 
   it("N4. se conserva el resultado original completo, incluido el conflicto", () => {
-    const { abrir, guardado } = preparar();
+    const { abrir, guardado, registro } = preparar();
     const c = cmd("cmd_n4", "registrar-contacto", O(5), 7, { fecha: HOY });
-    const r1 = abrir().ejecutar(c);
+    const m = abrir();
+    const r1 = m.ejecutar(c);
     expect(r1).toEqual({ estado: "rechazado", codigo: "conflicto-version", detalle: expect.any(String), conflicto: { versionEsperada: 7, versionActual: 1 } });
-    expect(tecnicos(guardado())).toEqual([
-      { comando: c, codigo: "conflicto-version", detalle: (r1 as { detalle: string }).detalle, sintetico: false, registradoEn: AHORA, conflicto: { versionEsperada: 7, versionActual: 1 } },
-    ]);
+    // Fase 4.1: el conflicto ya no se registra (cero escrituras); en la sesión se devuelve el MISMO resultado…
+    expect(tecnicos(guardado())).toEqual([]);
+    expect(registro.intentos + registro.intentosTecnicos).toBe(0);
+    expect(m.ejecutar(c)).toBe(r1);
+    // …y tras recargar se reevalúa con el mismo resultado completo (la versión sigue sin coincidir).
     expect(abrir().ejecutar(c)).toEqual(r1);
+    // Una copia que ya tenga el conflicto registrado (versión anterior del motor) se respeta completa.
+    const heredada = conConflictoHeredado(guardado(), c, (r1 as { detalle: string }).detalle, { versionEsperada: 7, versionActual: 1 });
+    const h = preparar(heredada);
+    expect(h.abrir().ejecutar(c)).toEqual(r1);
+    expect(h.registro.intentos + h.registro.intentosTecnicos).toBe(0);
   });
 
   it("N5. un rechazo no genera eventos, no incrementa la revisión global y deja íntegras las entidades", () => {
@@ -115,7 +129,7 @@ describe("Fase 2.7.1 · R-3: rechazos definitivos registrados", () => {
     expect(tecnicos(despues).map((r) => [r.comando.id, r.codigo])).toEqual([
       ["cmd_n5a", "datos-invalidos"],
       ["cmd_n5b", "sin-permiso"],
-      ["cmd_n5c", "conflicto-version"],
+      // cmd_n5c (conflicto de versión) no se registra desde la Fase 4.1
       ["cmd_n5d", "regla-incumplida"],
     ]);
     expect(validarV2(despues, HOY)).toEqual({ ok: true });
@@ -149,9 +163,11 @@ describe("Fase 2.7.1 · R-3: rechazos definitivos registrados", () => {
   });
 
   it("N8. la validación de la instantánea protege el registro técnico", () => {
-    const { abrir, guardado } = preparar();
-    abrir().ejecutar(cmd("cmd_n8", "registrar-contacto", O(5), 9, { fecha: HOY }));
-    const ok = guardado();
+    // Fase 4.1: el motor ya no registra conflictos; se valida una copia heredada que sí lo contiene.
+    const c = cmd("cmd_n8", "registrar-contacto", O(5), 9, { fecha: HOY });
+    const ok = conConflictoHeredado(generarSemilla(RELOJ), c, "El registro cambió.", { versionEsperada: 9, versionActual: 1 });
+    expect(validarV2(ok, HOY)).toEqual({ ok: true });
+    expect(preparar(ok).abrir().estado()).not.toBeNull();
     const variante = (f: (r: Copia) => void) => {
       const c = structuredClone(ok) as Copia;
       f(c.antecedentesRechazados[1]);

@@ -535,7 +535,7 @@ describe("Fase 3.6 · Conflictos, archivadas y decisiones definitivas", () => {
     expect(datoDe(c.querySelector('[aria-label="Datos de la decisión"]'), "Decisión")).toBe("Aprobada"); // borrador
     clic(boton(c, "Revisá el estado actualizado"));
     expect(c.querySelector("[data-aviso-desactualizada]")).not.toBeNull();
-    // Pendiente de la Fase 4: un conflicto deja un antecedente técnico (no se declara «cero escrituras»).
+    // Fase 4.1: el conflicto ya no deja antecedente técnico (cero escrituras); lo comprueban CV3 y CV17.
 
     // Al CREAR: la partida es la versión visible al abrir el formulario; si cambió, conflicto y borrador intacto.
     cambiarPerfil(c, "operacion");

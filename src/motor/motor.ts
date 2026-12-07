@@ -18,10 +18,15 @@
  *
  * Idempotencia (R-3; opción B autorizada en la Fase 2.7.1, D-9 revisada):
  * - Aplicados: resultado persistido (`comandosAplicados` + eventos).
- * - Rechazos DEFINITIVOS (regla, permiso, datos, conflicto) de comandos IDENTIFICABLES: se registran UNA vez
+ * - Rechazos DEFINITIVOS (regla, permiso, datos) de comandos IDENTIFICABLES: se registran UNA vez
  *   en `antecedentesRechazados` (`sintetico: false`). Es un registro técnico de resultados: no cambia
  *   organizaciones, propuestas, solicitudes, eventos ni la revisión global (estado de negocio). Tras recargar,
  *   el mismo id devuelve el mismo rechazo, aunque las condiciones de negocio hayan cambiado.
+ * - Conflictos de versión (`conflicto-version`, Fase 4.1): NINGUNA escritura, tampoco técnica. Se devuelven con
+ *   las versiones esperada y actual y se recuerdan SOLO en la sesión (repetirlos no escribe ni se convierte en
+ *   aplicado). Tras recargar no hay registro: el mismo comando se reevalúa. Si la revisión esperada es anterior a
+ *   la vigente vuelve a ser conflicto (las versiones solo crecen); la idempotencia de conflictos NO está
+ *   garantizada entre recargas. Las copias que ya contengan un conflicto registrado se siguen respetando.
  * - Si ese registro no se puede guardar: el rechazo se devuelve con `registroPendiente` y se recuerda en la
  *   sesión; reenviar el mismo comando reintenta solo el registro.
  * - Comandos no identificables (forma básica inválida): su rechazo se recuerda solo en la sesión.
@@ -186,9 +191,13 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
     return null;
   }
 
-  /** Rechazo definitivo: se registra si el comando es identificable; si no, solo se recuerda en la sesión. */
+  /**
+   * Rechazo definitivo: se registra si el comando es identificable; si no, solo se recuerda en la sesión.
+   * Los conflictos de versión nunca se registran (Fase 4.1: cero escrituras), vengan del registro objetivo
+   * (paso 6) o de un registro relacionado (`exigirVersion` en las reglas de solicitudes).
+   */
   function rechazoDefinitivo(estado: PersistenciaV2, comando: Comando, r: Rechazo, hoy: Fecha): Rechazo {
-    if (!esComandoIdentificable(comando)) {
+    if (r.codigo === "conflicto-version" || !esComandoIdentificable(comando)) {
       sesion.set(comando.id, { comando, resultado: r, pendiente: false });
       return r;
     }

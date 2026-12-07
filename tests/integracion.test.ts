@@ -378,7 +378,8 @@ describe("Fase 2.7 · Persistencia y semilla", () => {
     m.ejecutar(cmd("cmd_pe1c", "cambiar-etapa", O(6), 1, { etapa: "en-pausa" }, "act_auditor")); // permiso
     m.ejecutar(cmd("cmd_pe1d", "decidir-solicitud", S(ID_SEMILLA.ajuste7), 1, { decision: "rechazada", motivo: null }, "act_revisor"));
     expect(escrituras).toBe(3);
-    expect(escriturasTecnicas).toBe(2); // conflicto y permiso
+    // Fase 4.1: solo el permiso deja registro técnico; el conflicto de versión no escribe nada.
+    expect(escriturasTecnicas).toBe(1);
     expect(almacen.get("otra-app:preferencias")).toBe("{\"tema\":\"oscuro\"}");
     expect([...almacen.keys()].sort()).toEqual([CLAVE_PERSISTENCIA, "otra-app:preferencias"]);
   });

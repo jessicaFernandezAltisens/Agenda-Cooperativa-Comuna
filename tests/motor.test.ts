@@ -221,14 +221,19 @@ describe("Fase 2.1 · Motor: idempotencia", () => {
   // Fase 2.7.1 (R-3 resuelto): antes documentaba la limitación «tras recargar se vuelve a evaluar».
   it("I7. después de recargar, un rechazo en uso devuelve el resultado registrado, sin escrituras de negocio", () => {
     const { adaptador, registro } = adaptadorEnMemoria(base());
-    // Rechazo por versión desactualizada en la primera sesión: se registra (una escritura técnica)…
-    const r1 = motorCon(adaptador).ejecutar(contacto("cmd_i7", "2026-12-01", { revisionEsperada: 3 }));
-    expect(r1).toMatchObject({ codigo: "conflicto-version", conflicto: { versionEsperada: 3, versionActual: 1 } });
+    // Rechazo registrable (permiso) en la primera sesión: se registra (una escritura técnica)…
+    const r1 = motorCon(adaptador).ejecutar(contacto("cmd_i7", "2026-12-01", { actor: "act_auditor" }));
+    expect(r1).toMatchObject({ codigo: "sin-permiso" });
     // …y tras recargar se devuelve el mismo resultado sin reevaluar ni volver a escribir.
-    const r = motorCon(adaptador).ejecutar(contacto("cmd_i7", "2026-12-01", { revisionEsperada: 3 }));
+    const r = motorCon(adaptador).ejecutar(contacto("cmd_i7", "2026-12-01", { actor: "act_auditor" }));
     expect(r).toEqual(r1);
     expect(registro.intentos).toBe(0);
     expect(registro.tecnicas).toBe(1);
+    // Fase 4.1: un conflicto de versión NO se registra (cero escrituras); tras recargar se reevalúa.
+    const c1 = motorCon(adaptador).ejecutar(contacto("cmd_i7c", "2026-12-01", { revisionEsperada: 3 }));
+    expect(c1).toMatchObject({ codigo: "conflicto-version", conflicto: { versionEsperada: 3, versionActual: 1 } });
+    expect(motorCon(adaptador).ejecutar(contacto("cmd_i7c", "2026-12-01", { revisionEsperada: 3 }))).toEqual(c1);
+    expect(registro.intentos + registro.intentosTecnicos).toBe(1); // solo la del permiso
   });
 });
 

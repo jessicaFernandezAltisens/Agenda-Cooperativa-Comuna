@@ -20,7 +20,7 @@ Estado: **Fase 1.4, modelo consolidado, pendiente de aprobación**. Solo tipos, 
 | A-10 | El estado base no tiene comandos de creación (versión 1, sin eventos); los comandos históricos solo explican antecedentes y no se vuelven a ejecutar al cargar | [B] antecedentes · [I] estado base |
 | A-21 | Hay **tres motivos distintos** (sección 3): el de los cambios solicitados (obligatorio), el de la decisión de la solicitud (opcional) y el del evento de ajuste (obligatorio, el de la corrección). El motivo de rechazo comercial sigue siendo opcional | [B] conservar los motivos · [I] obligatoriedad |
 
-Decisiones técnicas: se mantienen D-1 (clave), D-2 (prefijos actuales), D-3 (revisión esperada = versión del registro; ver sección 6), D-4 (centésimos), D-5 (zona horaria) y D-11 (estructura actual). **D-9 revisada en la Fase 2.7.1 (R-3, opción B autorizada):** los rechazos definitivos de comandos identificables se registran en `antecedentesRechazados` (sección 6.1). Se descartan D-6 (las revisiones siguen dentro de la propuesta), D-7 (se mantiene `antecedentesRechazados`) y D-8 (sin huella persistida; sección 6). Se pospone D-10 (sincronización entre pestañas; no es obligatoria). D-12: semilla de la sección 7.
+Decisiones técnicas: se mantienen D-1 (clave), D-2 (prefijos actuales), D-3 (revisión esperada = versión del registro; ver sección 6), D-4 (centésimos), D-5 (zona horaria) y D-11 (estructura actual). **D-9 revisada en la Fase 2.7.1 (R-3, opción B autorizada):** los rechazos definitivos de comandos identificables se registran en `antecedentesRechazados` (sección 6.1). Se descartan D-6 (las revisiones siguen dentro de la propuesta), D-7 (se mantiene `antecedentesRechazados`) y D-8 (sin huella persistida; sección 6). Se pospone D-10 (sincronización entre pestañas; no es obligatoria). D-12: semilla de la sección 7. **D-9 acotada en la Fase 4.1:** los conflictos de versión (`conflicto-version`) quedan fuera del registro: no hacen ninguna escritura y se recuerdan solo en la sesión (sección 23).
 
 Los perfiles son de demostración y **no son seguridad real**.
 
@@ -207,6 +207,8 @@ La tensión con «rechazar sin modificar el estado»: B no modifica el estado co
 
 #### Resolución (Fase 2.7.1): opción B, D-9 revisada
 
+> **Fase 4.1:** los conflictos de versión ya no se registran. Cumplen el requisito de cero escrituras y se recuerdan solo en la sesión; tras recargar se reevalúan. Lo que sigue describe la Fase 2.7.1, y la tabla incluye ya la fila del conflicto. Detalle en la sección 23.
+
 **Compatibilidad**, distinguiendo el **estado de negocio confirmado** (organizaciones, propuestas, solicitudes, eventos, comandos aplicados y revisión global) del **registro técnico de resultados** (`antecedentesRechazados`):
 - **CA-10, cumplido.** Un mismo id con los mismos datos da un solo efecto y el mismo resultado, también tras recargar. Con otros datos se rechaza sin escritura.
 - **CA-11, cumplido.** Un rechazo conserva íntegro el estado de negocio confirmado y devuelve la condición que falló: código, detalle y, en un conflicto, las versiones.
@@ -217,7 +219,8 @@ La tensión con «rechazar sin modificar el estado»: B no modifica el estado co
 |---|---|---|---|
 | `aplicado` (primera vez) | 1 | 0 | Persistido |
 | `aplicado` repetido (mismo id y datos) | 0 | 0 | — |
-| Rechazo definitivo de un comando identificable (primera vez) | 0 | **1** | Persistido (`sintetico: false`) |
+| Rechazo definitivo de un comando identificable (primera vez), **salvo conflicto de versión** | 0 | **1** | Persistido (`sintetico: false`) |
+| **Conflicto de versión** (`conflicto-version`, desde la Fase 4.1) | 0 | **0** | **Solo en la sesión**; tras recargar se reevalúa |
 | Rechazo repetido (mismo id y datos), en la sesión o tras recargar | 0 | 0 | Mismo resultado, sin reevaluar el negocio |
 | `id-reutilizado` (mismo id, otros datos) | 0 | 0 | **No se registra** |
 | Rechazo de un comando **no identificable** (forma básica inválida: actor, tipo o id desconocidos…) | 0 | 0 | Solo en la sesión |
@@ -482,7 +485,9 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 3.8 · Historial de movimientos (`tests/historialUi.test.tsx`, jsdom, motor integrado, reloj inyectable): HM1–HM32 y casos HM33A–HM33G | 39 |
 | **Subtotal hasta la Fase 3.8** | **531** |
 | Fase 3.9 · Auditoría funcional y accesibilidad, R-20 y R-22 (`tests/auditoria.test.tsx`, jsdom, motor integrado, reloj móvil, `setInterval` simulado): AU1–AU25 y AU2b | 26 |
-| **Total** | **557**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 3.10.1** | **557** |
+| Fase 4.1 · Conflictos de versión sin escrituras (`tests/conflictos.test.tsx`, jsdom, adaptador real de `localStorage` envuelto en un contador de todas las llamadas a `guardar`, más espías sobre `setItem`, `removeItem` y `clear`): CV1–CV18 | 18 |
+| **Total** | **575**, sin fallos esperados, omitidas ni pendientes |
 
 Fase 3.9: se adaptó una comprobación anterior. OU12 buscaba el texto «requiere una revisión» en el aviso de Finalizado; el texto se desambiguó (podía confundirse con una revisión comercial) y ahora dice «requiere una solicitud de ajuste que apruebe un Revisor»; OU12 comprueba lo mismo con el texto nuevo. Pruebas de control: 15 regresiones introducidas a propósito (sin «Contacto registrado hoy», sin el guardián del clic, «ya hoy» que tapa el reintento, sin control de duplicado al continuar o al confirmar, reintentos bloqueados, sin normalizar espacios, partida ignorada, rechazadas contadas como pendientes, comparación que nunca coincide, sin retorno del foco, sin Escape en propuestas, sin foco tras cancelar el alta, jerarquía de títulos del panel del Revisor, texto ambiguo de Finalizado); todas hicieron fallar al menos una prueba. El guardián del clic no se detectaba al principio (el botón desactivado no tiene acción) y se añadió AU2b, que cubre el único caso en que actúa: pasada la medianoche, antes del siguiente aviso del calendario.
 
@@ -537,7 +542,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 |---|---|---|---|---|---|---|
 | R-1 | Formato v2: `crear-propuesta` y `decidir-solicitud` exigen claves nuevas y la decisión de solicitud exige `motivo`, sin cambiar `schemaVersion` | Bajo: la app nunca escribió copias antes de la Fase 1.4 | **Cerrado** | Sin migración; las copias manuales antiguas se rechazan enteras, sin rellenar valores | — | — |
 | R-2 | Motivo del ajuste distinto del de la solicitud | — | **Resuelto (Fase 1.5)** | El evento conserva exactamente `Solicitud.motivo` | — | — |
-| R-3 | Idempotencia de los rechazos tras recargar | — | **Resuelto para comandos registrables con persistencia satisfactoria** (Fase 2.7.1) | Opción B: rechazos definitivos registrados en `antecedentesRechazados`; D-9 revisada (sección 6.1). **Limitación documentada:** los comandos **no registrables** (forma básica inválida: id, tipo, actor o entidad no reconocibles) solo se recuerdan en la sesión y se reevalúan tras recargar; el caso de fallo del registro está en R-16 | — | CA-10, CA-11 (nivel de motor) |
+| R-3 | Idempotencia de los rechazos tras recargar | — | **Resuelto para comandos registrables con persistencia satisfactoria** (Fase 2.7.1) | Opción B: rechazos definitivos registrados en `antecedentesRechazados`; D-9 revisada (sección 6.1). **Limitaciones documentadas:** los comandos **no registrables** (forma básica inválida: id, tipo, actor o entidad no reconocibles) solo se recuerdan en la sesión y se reevalúan tras recargar; el caso de fallo del registro está en R-16. **Fase 4.1:** los **conflictos de versión** tampoco se registran (cero escrituras): se recuerdan solo en la sesión y tras recargar se reevalúan (sección 23) | — | CA-10, CA-11 (nivel de motor) |
 | R-4 | Varias pestañas: el motor trabaja sobre su estado en memoria; si otra pestaña guarda entretanto, la siguiente escritura la sustituye sin detectarlo | Medio en uso con varias pestañas; nulo en una sesión de edición | **Limitación de una sola sesión de edición** | D-10 pospuesta; sin exclusión entre dispositivos [B] | Fuera del alcance actual | — |
 | R-5 | Modificaciones ordinarias sobre organizaciones archivadas | — | **Resuelto (Fase 2.3)** | Rechazadas en el motor (sección 6.3) | — | — |
 | R-6 | Una edición (o corrección) con los mismos valores genera un evento sin cambios reales | Bajo: ruido en el historial | **Resuelto en la interfaz de edición (Fase 3.3)**; la regla de dominio no cambia (el motor lo sigue admitiendo) | El formulario compara con la versión de partida, tras normalizar, y sin cambios efectivos no envía ningún comando; solo envía los campos que cambian. Las correcciones (solicitudes) llegarán en su fase | Correcciones: fase de solicitudes | Edición |
@@ -550,7 +555,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-13 | Edición directa de una organización en Finalizado sin Revisor | — | **Resuelto respecto a la edición genérica directa** (Fase 2.7.1) | `editar-organizacion` rechazado en Finalizado; los datos se corrigen con una solicitud de ajuste. Siguen abiertas, por decisiones aprobadas, `registrar-contacto` (solo fecha de hoy) y la salida de Finalizado (A-2, trazada; volver exige otro cierre del Revisor) | — | Cierres y correcciones |
 | R-14 | El estado base de la semilla (revisión 0) contiene fechas posteriores al primer antecedente: propuestas creadas a −20, −18 y −3 días y siete contactos posteriores a −40 | Bajo: los antecedentes son coherentes entre sí; afecta a una reconstrucción «a una fecha» anterior | **Documentado como limitación de la base sintética** (sección 7.5) | Base sintética sin fecha de corte histórica única; sin eventos inventados | Fase 3 (historial por período, R-15) | Historial por período |
 | R-15 | **Nuevo (Fase 2.7).** El briefing pide historial por registro **y período**; solo existía `historialDeRegistro` | — | **Resuelto (Fase 3.8)** | Consulta central `consultarHistorial` (organización, tipo de registro y período en días de Montevideo, inclusivos) y vista «Historial de movimientos» de solo lectura; los datos iniciales sin evento (R-14) se muestran como «Sin antecedente disponible» | — | Historial |
-| R-16 | Si el registro técnico de un rechazo falla y se recarga antes de reenviarlo, el comando se vuelve a evaluar (no había resultado permanente) | Bajo: solo con un fallo del almacenamiento | **Abierto**, no cerrado definitivamente | El rechazo se devuelve con `registroPendiente` y la interfaz conserva el id y el borrador para reenviarlo | **Fase 4** (recuperación) | CA-10 (caso límite) |
+| R-16 | Si el registro técnico de un rechazo falla y se recarga antes de reenviarlo, el comando se vuelve a evaluar (no había resultado permanente). Desde la Fase 4.1 no afecta a los conflictos de versión, que no tienen registro técnico | Bajo: solo con un fallo del almacenamiento | **Abierto**, no cerrado definitivamente | El rechazo se devuelve con `registroPendiente` y la interfaz conserva el id y el borrador para reenviarlo | **Fase 4** (recuperación) | CA-10 (caso límite) |
 | R-17 | **Nuevo (Fase 3.1).** «Hoy» se calculaba al renderizar: con la página abierta después de medianoche (Montevideo), los días sin contacto no se actualizaban hasta el siguiente cambio confirmado o recarga | — | **Resuelto (Fase 3.4)** | `CalendarioProvider` (sección 16): un único temporizador por minuto más comprobación al recuperar el foco, al volver a una pestaña oculta y en `pageshow`; usa `agenda.hoy()` (America/Montevideo, reloj inyectable). No escribe ni genera eventos | — | «Sin contacto» |
 | R-22 | **Nuevo (Fase 3.6).** Se pueden crear varias solicitudes pendientes iguales sobre la misma organización (por ejemplo, dos cierres) | Bajo: ruido; aprobar la segunda la rechaza el motor por conflicto o porque ya está en Finalizado | **Resuelto en la interfaz (Fase 3.9)**; el motor las sigue admitiendo | Antes de enviar (y otra vez al confirmar) la interfaz busca una pendiente con la misma organización, el mismo tipo, la misma versión de partida y los mismos campos y valores normalizados (el motivo no cuenta): avisa, deja consultar la existente, conserva el borrador y no envía nada. No sustituye la idempotencia del motor por id de comando (sección 21) | — | Solicitudes |
 | R-21 | **Nuevo (Fase 3.5).** El motivo de la decisión comercial es opcional (A-21), también en los rechazos: puede quedar un rechazo sin motivo | Bajo | Aceptado por el modelo | La interfaz lo pide como «Motivo (opcional)» y lo muestra «Sin motivo» | Solo si se decide hacerlo obligatorio (cambio de modelo) | Decisión comercial |
@@ -918,6 +923,8 @@ Sin cambios respecto a la Fase 3.9, porque no hay evidencia nueva que justifique
 
 **El encargo de Kodarvia no está completado.**
 
+> **Actualización de la Fase 4.1:** CA-11 pasa a **Verificado** porque se ha corregido la escritura técnica ante conflictos (sección 23). Las tablas de esta sección y de la 21.4 se conservan como estaban al cerrar la Fase 3.
+
 ### 22.7 Riesgos y limitaciones al cierre
 
 | Riesgo | Estado |
@@ -938,3 +945,89 @@ Los demás riesgos y decisiones se conservan como están en la sección 11.1.
 - **Fase 4:** migración v1 → v2, restauración de copias, R-8, R-16 y cero escrituras ante conflictos de versión.
 - **Fase 5:** exportación CSV/JSON y conciliación con sus fuentes y filtros (CA-14).
 - **Entrega definitiva:** compartir el repositorio con partners@kodarvia.com y publicar la URL de vista previa (CA-16).
+
+## 23. Conflictos de versión sin escrituras (Fase 4.1)
+
+**Requisito del briefing:** una operación con una revisión esperada anterior a la vigente produce un rechazo explícito por conflicto, con las versiones esperada y actual. No puede haber ninguna escritura en el adaptador, tampoco técnica, ni cambios en el estado confirmado, ni eventos, ni incremento de la revisión global.
+
+### 23.1 Diagnóstico
+
+| Ruta que produce `conflicto-version` | Dónde |
+|---|---|
+| Revisión esperada del registro objetivo (todos los comandos) | `motor.ts`, paso 6 |
+| Versión de partida de la organización relacionada al **crear** una solicitud | `reglasSolicitudes.ts`, `ctx.exigirVersion` |
+| Revalidación de la partida al **aprobar** una corrección, un ajuste o un cierre | `reglasSolicitudes.ts`, `ctx.exigirVersion` |
+
+No hay más rutas: ninguna regla usa `ctx.rechazar("conflicto-version", …)`. Hasta la Fase 3.10.1, las tres terminaban en `rechazoDefinitivo` → `registrarRechazo`, que hacía **un `adaptador.guardar`** para añadir el antecedente a `antecedentesRechazados` y notificaba a los suscriptores. Era una escritura técnica por conflicto (D-9, opción B), sin cambios de negocio.
+
+### 23.2 Corrección
+
+Es el cambio mínimo, en un solo punto de `motor.ts`: en `rechazoDefinitivo`, un rechazo con código `conflicto-version` se trata como los de comandos no identificables.
+
+- Se devuelve con `conflicto: { versionEsperada, versionActual }`.
+- Se recuerda **solo en la memoria de la sesión**.
+- No se añade a `antecedentesRechazados`, no se llama a `guardar` y no se notifica a los suscriptores.
+
+Lo que **no** cambia:
+
+- Los tipos de comando, las reglas de negocio, los permisos y la semilla.
+- El formato versionado de la copia y la clave única.
+- El registro técnico de los demás rechazos (`datos-invalidos`, `sin-permiso`, `regla-incumplida`), con su mecanismo `registroPendiente` (R-16).
+- Una copia antigua que ya contenga un conflicto registrado sigue siendo válida y se respeta: devuelve ese resultado completo (N4 y N8).
+
+**Escrituras reales**, contadas sobre todas las llamadas a `guardar`:
+
+| Momento | Escrituras por conflicto |
+|---|---|
+| Hasta la Fase 3.10.1 | 1 (técnica) |
+| Desde la Fase 4.1 | 0 |
+
+Repetir el conflicto da 0 escrituras antes y después del cambio. Con el código anterior restaurado fallan 13 pruebas: CV1, CV2, CV3, CV5, CV8, CV9, CV16, CV17 y CV18, más las adaptadas PE1, I7, N4 y N5. Esa es la prueba de control.
+
+### 23.3 Idempotencia: persistida frente a recordada en la sesión
+
+| Resultado | Garantía | Tras recargar |
+|---|---|---|
+| Aplicado | **Persistida** (`comandosAplicados` y eventos) | El mismo id y los mismos datos devuelven el mismo resultado (`repetido: true`) sin escrituras; con otros datos, `id-reutilizado` sin escritura (CV13) |
+| Rechazo registrable (datos, permiso, regla) | **Persistida** (`antecedentesRechazados`) | Mismo resultado, sin escrituras (CV14). Si el registro falló, se aplica R-16 |
+| **Conflicto de versión** | **Solo en memoria** (sesión) | **No hay registro**: el comando se **reevalúa** (CV16) |
+| Fallo de persistencia | No es un resultado | Se reintenta con el mismo id (CV15) |
+
+Dentro de la sesión, repetir un conflicto devuelve el mismo resultado sin escribir y **nunca** se convierte en aplicado, aunque la versión llegue después a coincidir (CV11). El mismo id con otros datos, o con otra revisión esperada, da `id-reutilizado` sin escritura (CV12).
+
+**Limitación documentada (tras recargar).** No se garantiza la idempotencia de los conflictos entre recargas, porque no existe un registro persistido y no se ha introducido ninguna escritura encubierta.
+
+- Si la revisión esperada es **anterior** a la vigente, que es el caso del briefing, la reevaluación vuelve a dar conflicto siempre, porque las versiones solo crecen.
+- Si es **posterior** a la vigente, un comando que dio conflicto puede aplicarse después de recargar, cuando la versión llegue a coincidir (CV16 b). La interfaz no genera ese caso: siempre envía la versión que tenía visible.
+
+### 23.4 Interfaz
+
+No hay cambios visuales. El aviso de conflicto muestra las versiones y conserva el borrador. Un conflicto no ofrece «Probá de nuevo».
+
+- Confirmar otra vez sin revisar reenvía el **mismo** comando, con el mismo id y la revisión antigua; el motor devuelve el conflicto recordado sin escribir.
+- «Revisá los datos» y «Revisá el estado actualizado» descartan el comando. La siguiente confirmación es una operación nueva, con id nuevo y la revisión vigente (CV17, OU13 y SO21).
+- La revisión esperada nunca se actualiza en silencio.
+- R-8 y R-16 no cambian.
+
+### 23.5 Pruebas
+
+Se conservan las 557 pruebas anteriores y se añaden 18 (CV1–CV18, `tests/conflictos.test.tsx`): **575** en total. Se adaptaron cinco pruebas que fijaban expresamente el registro técnico del conflicto, sin perder cobertura:
+
+- **PE1:** pasa de 2 a 1 escritura técnica, solo la del permiso.
+- **I7:** el rechazo que se registra y se respeta tras recargar pasa a ser uno de permiso. Además comprueba que el conflicto no escribe y se reevalúa.
+- **N4:** comprueba el conflicto completo sin registro, el mismo objeto en la sesión, la reevaluación tras recargar y una copia heredada con el conflicto registrado, que se respeta.
+- **N5:** la lista de registros técnicos ya no incluye el conflicto; el escenario y las comprobaciones de eventos, revisión y entidades no cambian.
+- **N8:** valida el registro técnico del conflicto sobre una copia heredada.
+
+En SO21 solo se actualizó un comentario.
+
+### 23.6 Criterios y riesgos
+
+| | Estado tras la Fase 4.1 |
+|---|---|
+| **CA-11** | **Verificado.** Un conflicto deja intacto el estado confirmado, explica la condición con las versiones y hace cero escrituras: CV1–CV10 y CV17; además O16, I-8, SL19, SL21, OU13, EC24, PU31 y SO21 |
+| CA-10 | Sigue **parcialmente verificado**: R-8, R-16 y la reevaluación de los conflictos tras recargar (23.3) |
+| CA-12, CA-14, CA-16 | Sin cambios: parcial, pendiente y pendiente |
+| R-3 | Sin cambios para los rechazos registrables; los conflictos quedan fuera del registro |
+| R-16 | Abierto. Ya no afecta a los conflictos |
+| R-8 | Abierto (no se ha resuelto) |
