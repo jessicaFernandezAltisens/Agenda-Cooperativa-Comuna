@@ -4,7 +4,7 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 3 integrada definitivamente en `main` (Fases 3.10 y 3.10.1).** La demostración local es funcional de punta a punta para los tres perfiles. Siguen pendientes la Fase 4 (migración v1 → v2, restauración de copias, R-8, R-16 y cero escrituras ante conflictos de versión), la Fase 5 (exportación CSV/JSON y conciliación) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 22; criterios oficiales en `docs/criterios-de-aceptacion.md`.
+**Estado: Fase 3 integrada definitivamente en `main` (Fases 3.10 y 3.10.1).** La demostración local es funcional de punta a punta para los tres perfiles. En la Fase 4, que está en curso y aún no se ha integrado en `main`, la Fase 4.1 ya corrige las escrituras ante conflictos de versión. Siguen pendientes de la Fase 4 la migración v1 → v2, la restauración de copias, R-8 y R-16; también la Fase 5 (exportación CSV/JSON y conciliación) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 23; criterios oficiales en `docs/criterios-de-aceptacion.md`.
 
 ## Estado de la Fase 3
 
@@ -24,9 +24,9 @@ CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
 **Pruebas y compilación (Fase 3.10, instalación limpia).** `npm ci`, 557 pruebas superadas (0 fallidas, 0 omitidas, 0 pendientes, 0 marcadas como fallo esperado), `tsc -b` sin errores y `npm run build` correcto.
 
-**Matriz de aceptación (16 criterios oficiales).** Verificados: CA-01 a CA-09, CA-13 y CA-15. Parcialmente verificados: CA-10, CA-11 (incumplimiento conocido: un conflicto de revisión deja hoy una escritura técnica; el briefing exige ninguna escritura; se corrige en la Fase 4) y CA-12. Pendientes: CA-14 y CA-16. **El encargo de Kodarvia no está completado.**
+**Matriz de aceptación (16 criterios oficiales).** Verificados: CA-01 a CA-09, CA-13 y CA-15. Parcialmente verificados: CA-10 y CA-12. CA-11 tenía un incumplimiento conocido: un conflicto de revisión dejaba una escritura técnica. **Está corregido en la Fase 4.1** (cero escrituras; `docs/modelo-de-datos.md`, sección 23), pendiente de la integración definitiva de la Fase 4 en `main`. Pendientes: CA-14 y CA-16. **El encargo de Kodarvia no está completado.**
 
-**Riesgos abiertos.** R-8 (reintento de contacto después de medianoche, Fase 4), R-16 (fallo al persistir un rechazo técnico, Fase 4) y las escrituras técnicas ante conflictos de revisión (Fase 4). R-20 y R-22 están resueltos solo en la interfaz, no en el motor.
+**Riesgos abiertos.** R-8 (reintento de contacto después de medianoche, Fase 4), R-16 (fallo al persistir un rechazo técnico, Fase 4). Las escrituras técnicas ante conflictos de revisión están corregidas en la Fase 4.1, pendiente de integración. R-20 y R-22 están resueltos solo en la interfaz, no en el motor.
 
 **Limitaciones de la demostración local.** Sin autenticación real: la clave es pública y el perfil se elige libremente (R-18). Una sola sesión de edición: varias pestañas pueden sobrescribirse (R-4). La base histórica de la semilla es sintética y los datos iniciales no tienen evento de alta (R-14). El motivo de una decisión comercial es opcional, conforme al modelo (R-21). Los datos viven solo en este navegador.
 
