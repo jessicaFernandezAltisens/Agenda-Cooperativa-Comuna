@@ -565,7 +565,8 @@ describe("Fase 3.6 · Conflictos, archivadas y decisiones definitivas", () => {
     cambiarPerfil(c, "revisor");
     const t = tarjetaSol(porRevisar(c)!, s.id);
     expect(datoDe(t, "Organización")).toBe("Sindicato de la Salud Privada (ejemplo) (archivada)");
-    expect(boton(t, "Ver ficha")).toBeUndefined(); // no abre fichas archivadas (R-19 sigue abierto)
+    // Fase 3.7 (R-19 resuelto): «Ver ficha» abre también la ficha archivada, de solo consulta (antes no existía).
+    expect(boton(t, "Ver ficha")).toBeDefined();
     clic(boton(t, "Revisar solicitud"));
     expect(c.querySelector<HTMLInputElement>(`#decidir-${s.id}-aprobada`)!.disabled).toBe(true);
     expect(texto(c.querySelector("[data-aviso-archivada]"))).toBe("La organización está archivada: esta solicitud solo se puede rechazar.");

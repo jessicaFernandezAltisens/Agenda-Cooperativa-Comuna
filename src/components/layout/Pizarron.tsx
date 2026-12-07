@@ -10,10 +10,15 @@ interface Props {
   conteo: ConteoPorEtapa;
   /** Abre la ficha de una organización (Fase 3.3). */
   onAbrir?: (organizacion: Organizacion) => void;
+  /**
+   * Fase 3.7: el pizarrón muestra solo lo que coincide con la búsqueda y los filtros. Entonces cada columna cuenta
+   * RESULTADOS («coinciden»), nunca el total global, que está en «Resumen general».
+   */
+  filtrado?: boolean;
 }
 
 /** Columnas por etapa. En 360 px se apilan; en pantallas anchas, una al lado de la otra. */
-export function Pizarron({ porEtapa, conteo, onAbrir }: Props) {
+export function Pizarron({ porEtapa, conteo, onAbrir, filtrado = false }: Props) {
   return (
     <ul
       className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-5"
@@ -31,9 +36,17 @@ export function Pizarron({ porEtapa, conteo, onAbrir }: Props) {
                   <h2 id={idTitulo} className="text-lg font-bold leading-tight">
                     <EtiquetaEtapa etapa={etapa} />
                   </h2>
-                  <p className="font-titulo text-xl font-bold">
+                  <p className="text-right font-titulo text-xl font-bold" data-cantidad-columna>
                     <span aria-hidden="true">{cantidad}</span>
-                    <span className="sr-only">{cantidad} {cantidad === 1 ? "organización" : "organizaciones"}</span>
+                    {filtrado && (
+                      <span aria-hidden="true" className="block text-xs font-medium">
+                        {cantidad === 1 ? "coincide" : "coinciden"}
+                      </span>
+                    )}
+                    <span className="sr-only">
+                      {cantidad} {cantidad === 1 ? "organización" : "organizaciones"}
+                      {filtrado && (cantidad === 1 ? " coincide con los filtros" : " coinciden con los filtros")}
+                    </span>
                   </p>
                 </div>
                 <p className="mt-2 text-sm">{etapa.descripcion}</p>
@@ -45,7 +58,7 @@ export function Pizarron({ porEtapa, conteo, onAbrir }: Props) {
               </div>
               <div className="flex flex-1 flex-col p-4 text-sm">
                 {cantidad === 0 ? (
-                  <p className="m-auto text-center text-carbon/70">Nada por acá todavía.</p>
+                  <p className="m-auto text-center text-carbon/70">{filtrado ? "Ninguna coincide en esta etapa." : "Nada por acá todavía."}</p>
                 ) : (
                   <ul className="flex flex-col gap-2" aria-label={`Organizaciones en ${etapa.nombre}`}>
                     {porEtapa[etapa.id].map((o) => (

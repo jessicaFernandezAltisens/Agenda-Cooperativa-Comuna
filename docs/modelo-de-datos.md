@@ -476,7 +476,11 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 3.5 · Propuestas comerciales y revisiones (`tests/propuestasUi.test.tsx`, jsdom, motor integrado): PU1–PU34 | 34 |
 | **Subtotal hasta la Fase 3.5** | **419** |
 | Fase 3.6 · Correcciones, ajustes y cierres (`tests/solicitudesUi.test.tsx`, jsdom, motor integrado): SO1–SO34 y casos de aceptación SO35A–SO35E | 39 |
-| **Total** | **458**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 3.6** | **458** |
+| Fase 3.7 · Buscador, filtros, panel y archivadas (`tests/panelFiltros.test.tsx`, jsdom, motor integrado, `setInterval` simulado): BF1–BF34 | 34 |
+| **Total** | **492**, sin fallos esperados, omitidas ni pendientes |
+
+Fase 3.7: se adaptaron cuatro comprobaciones anteriores al nuevo panel, sin cambiar lo que verifican. AC9 (ningún selector de perfil en el panel), EC10 y EC12 (registrar contacto no abre formularios) excluyen ahora los controles del buscador y los filtros (`[data-filtros]`). SO22 esperaba que «Ver ficha» no existiera para una archivada porque R-19 estaba abierto; con R-19 resuelto, comprueba que existe. Pruebas de control: 15 regresiones introducidas a propósito (búsqueda sin normalizar, solo por prefijo, tipo ignorado, OR en vez de AND, archivadas en el pizarrón, resumen global con los filtrados, «Sin contacto» filtrado, filtros guardados en localStorage, ficha archivada que vuelve al pizarrón, «Limpiar filtros» incompleto, Escape que no borra, columnas que no indican el filtrado, fecha de archivo oculta, sin ficha archivada desde «Solicitudes por revisar», sin aviso de alcance global); todas hicieron fallar al menos una de BF1–BF34. Dos no se detectaban al principio y se reforzaron BF11 y BF15.
 
 Fase 3.6: ninguna prueba anterior se modificó. Pruebas de control: 20 regresiones introducidas a propósito (decidir con cualquier perfil o sobre decisiones definitivas, solicitar con cualquier perfil, cierre ofrecido en Finalizado, ajuste no identificado, aprobar archivadas o tener «Aprobar» habilitado en ellas, sin control de valor igual, sin validaciones del motor, sin motivo obligatorio, partida tomada al enviar, envío sin resumen, motivo de decisión igual al original, reintento con id nuevo, tarjeta sin motivo de decisión, «Solicitar ajuste» sin efecto, «Cambiar etapa» sin enlace al cierre, sin protección ante doble clic, ficha de archivadas abierta desde la lista); todas hicieron fallar al menos una de SO1–SO35E. Dos no se detectaban al principio: se reforzó SO21 (conflicto al crear) y se sustituyó una mutación que jsdom no distinguía (`hidden` no impide `click()`).
 
@@ -543,7 +547,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-22 | **Nuevo (Fase 3.6).** Se pueden crear varias solicitudes pendientes iguales sobre la misma organización (por ejemplo, dos cierres) | Bajo: ruido; aprobar la segunda la rechaza el motor por conflicto o porque ya está en Finalizado | Abierto, aceptado por el modelo | La interfaz lista las pendientes en la ficha y en «Solicitudes por revisar» | Pendiente de decisión | Solicitudes |
 | R-21 | **Nuevo (Fase 3.5).** El motivo de la decisión comercial es opcional (A-21), también en los rechazos: puede quedar un rechazo sin motivo | Bajo | Aceptado por el modelo | La interfaz lo pide como «Motivo (opcional)» y lo muestra «Sin motivo» | Solo si se decide hacerlo obligatorio (cambio de modelo) | Decisión comercial |
 | R-20 | **Nuevo (Fase 3.4).** «Registrar contacto» sobre una organización ya contactada hoy genera un evento sin cambio de fecha | Bajo: ruido en el historial | Abierto, aceptado por el modelo (no se cambió la regla) | Si se quiere evitar, decidir si la interfaz lo oculta o avisa cuando la fecha ya es hoy | Pendiente de decisión | Registrar contacto |
-| R-19 | **Nuevo (Fase 3.3).** Las organizaciones archivadas no tienen todavía una vía de consulta en la interfaz: solo se ve su ficha justo después de archivarlas | Bajo: los datos e historial se conservan | Abierto | Llegará con el buscador y los filtros, que esta subfase excluye | Fase 3 (buscador y filtros) | Archivo |
+| R-19 | **Nuevo (Fase 3.3).** Las organizaciones archivadas no tenían vía de consulta en la interfaz | — | **Resuelto (Fase 3.7)** | Vista «Organizaciones archivadas» para los tres perfiles, con búsqueda, filtros, fecha de archivo y ficha de solo consulta; también se abre desde «Solicitudes por revisar». Sin cambios en el motor ni en el modelo | — | Archivo |
 | R-18 | **Nuevo (Fase 3.2).** La clave de la demo está en el código del cliente (`config/acceso.ts`) y se puede leer en el navegador; el perfil se elige libremente | Aceptado por diseño: es una demostración | Documentado | Aviso visible en la entrada y en el encabezado; los permisos siguen en el motor; sin credenciales ni datos personales reales | Solo si se pide acceso real (fuera del alcance) | Acceso |
 
 ## 12. Cierre de la Fase 2 (Fase 2.8, pendiente de aprobación)
@@ -707,3 +711,23 @@ Añadidos sin cambiar reglas: `nuevoIdSolicitud` (`sol_<uuid>`) y, en `useOperac
 **Errores y conflictos.** Como en las fases anteriores: el éxito solo se muestra tras confirmar el motor; un fallo conserva el resumen, los datos y el comando, y «Probá de nuevo» reenvía exactamente el mismo; doble clic sin duplicados; en un conflicto se conserva el borrador, se explica qué cambió y «Revisá el estado actualizado» exige revisar antes de una operación nueva (nunca se sustituye la versión esperada al confirmar). **No se declara cumplida** la exigencia de cero escrituras ante conflictos de versión: hoy un conflicto de un comando identificable deja un antecedente técnico (D-9, opción B); se verificará y corregirá en la Fase 4.
 
 Riesgos: R-11 atendido en la interfaz (aviso de desactualizada, conflicto sin efectos, rechazo y nueva solicitud: caso D). R-22 (nuevo): el motor admite varias solicitudes pendientes iguales sobre la misma organización (por ejemplo, dos cierres); la interfaz no lo impide. Sin cambios en R-8, R-16, R-19 ni R-20.
+
+## 19. Buscador, filtros, panel y archivadas (Fase 3.7)
+
+**Requisitos obligatorios (briefing de la Fase 3.7):** campo «Buscar organización» (parcial, sin mayúsculas, tildes ni espacios repetidos), filtros por etapa y por tipo con los catálogos aprobados, combinación AND, organizaciones archivadas consultables (R-19), estados vacíos con «Limpiar filtros», actualización reactiva, sin escrituras ni claves nuevas.
+
+| Archivo | Responsabilidad |
+|---|---|
+| `lib/consultas.ts` | **Consulta filtrada central** `filtrarOrganizaciones(estado, filtros, alcance)` (la reutilizará la exportación CSV de la Fase 5), `FILTROS_INICIALES`, `hayFiltros`, `organizacionesArchivadas`, `agruparPorEtapa`. Reutiliza `normalizarNombre`. Nada se guarda |
+| `components/panel/BarraFiltros.tsx` | Buscador (con ✕ y Escape para borrar), etapa y tipo; cantidad de resultados anunciada (`aria-live`), filtros activos y «Limpiar filtros» |
+| `components/panel/ResumenGeneral.tsx` | Contadores **globales** de activas (total y por etapa) y acceso a «Organizaciones archivadas (N)» |
+| `components/panel/OrganizacionesArchivadas.tsx` | Vista de archivadas (búsqueda, filtros, fecha de archivo, ficha) y estado vacío «No encontramos organizaciones con estos filtros» |
+| `pages/Inicio.tsx`, `Pizarron.tsx`, `ListaSinContacto.tsx`, `FichaOrganizacion.tsx`, `SolicitudesPorRevisar.tsx` | Integración; columnas que cuentan resultados cuando hay filtros; alcance global de «Sin contacto» indicado; vuelta a archivadas desde su ficha; «Ver ficha» también para archivadas |
+
+**Global y filtrado [T, decisión de interfaz].** «Resumen general» y «Sin contacto» son siempre globales (todas las activas), y lo dicen en pantalla. El pizarrón muestra solo lo que coincide; con filtros, cada columna dice «N coinciden» y lo anuncia como «coinciden con los filtros», y una línea indica «X de Y organizaciones activas coinciden». Sin filtros, el pizarrón se ve como antes. «Solicitudes por revisar» no cambia.
+
+**Archivadas (R-19 resuelto).** Vista diferenciada para los tres perfiles: búsqueda y filtros propios, fecha de archivo, ficha con propuestas, solicitudes y antecedentes. La ficha archivada no ofrece ninguna acción de escritura (el motor también las rechaza), salvo la excepción aprobada: el Revisor puede rechazar, no aprobar, una solicitud pendiente. No hay desarchivado ni borrado. Las archivadas siguen fuera del pizarrón, los contadores activos y «Sin contacto».
+
+**Decisiones técnicas [T].** Los filtros viven en memoria del panel: se conservan al ir y volver de una ficha y se reinician al cerrar sesión o recargar (no se guardan ni van en la URL). La barra de filtros no aparece si no hay nada que filtrar. Buscar con solo espacios equivale a no buscar.
+
+Riesgos: R-19 resuelto. Sin cambios en R-8, R-16, R-20 ni R-22.

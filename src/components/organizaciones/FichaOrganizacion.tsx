@@ -22,6 +22,8 @@ interface Props {
   onVolver: () => void;
   onEditar: () => void;
   onArchivada: () => void;
+  /** Fase 3.7: texto del botón de vuelta (p. ej. «← Volver a archivadas»). */
+  textoVolver?: string;
 }
 
 const FILAS: readonly CampoEditableOrganizacion[] = ["tipo", "localidad", "areaTrabajo", "contactoRol", "fechaUltimoContacto"];
@@ -34,7 +36,7 @@ const ETIQUETA_FILA: Record<string, string> = {
 };
 
 /** Ficha de consulta con los campos del modelo aprobado. Las acciones se muestran solo a quien puede ejecutarlas. */
-export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolver, onEditar, onArchivada }: Props) {
+export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolver, onEditar, onArchivada, textoVolver = "← Volver al pizarrón" }: Props) {
   const { perfil } = usePerfilActivo();
   const titulo = useRef<HTMLHeadingElement>(null);
   const botonArchivar = useRef<HTMLButtonElement>(null);
@@ -62,7 +64,7 @@ export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolve
     <article aria-labelledby="ficha-titulo" className="hoja mx-auto max-w-2xl px-4 pb-6 pt-7 sm:px-6" data-ficha={o.id}>
       <span aria-hidden="true" className="chincheta" />
       <button type="button" onClick={onVolver} className="boton-secundario mb-4">
-        ← Volver al pizarrón
+        {textoVolver}
       </button>
       <div role="status" className="empty:hidden">
         {avisoVisible && (

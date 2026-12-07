@@ -286,7 +286,8 @@ describe("Fase 3.4 · Registrar contacto", () => {
     const accion = filaDe(org(5))!.querySelector('[data-accion="registrar-contacto"]')!;
     expect(accion.getAttribute("aria-label")).toBe("Registrar contacto con Gremial de Pequeños Comercios (ejemplo)");
     registrarEnFila(org(5));
-    expect(c.querySelector("form, input, select")).toBeNull();
+    // Fase 3.7: el buscador y los filtros del panel no son un formulario de contacto; se excluyen.
+    expect([...c.querySelectorAll("form, input, select")].filter((x) => !x.closest("[data-filtros]"))).toEqual([]);
     expect(ejecutar.mock.calls[0][0]).toMatchObject({ tipo: "registrar-contacto", revisionEsperada: 1, datos: { fecha: "2026-12-04" } });
     expect(orgDe(agenda, org(5)).fechaUltimoContacto).toBe("2026-12-04");
     expect(idsSinContacto()).toEqual([org(1), org(2)]);
@@ -323,7 +324,8 @@ describe("Fase 3.4 · Registrar contacto", () => {
     expect(contadorSinContacto(c)).toBe("3 organizaciones sin contacto");
     // Desde «Sin contacto», «Registrar contacto».
     registrarEnFila(org(2));
-    expect(c.querySelector("form, input, select, [data-panel]")).toBeNull(); // ningún formulario
+    // Ningún formulario (Fase 3.7: se excluyen el buscador y los filtros del panel).
+    expect([...c.querySelectorAll("form, input, select, [data-panel]")].filter((x) => !x.closest("[data-filtros]"))).toEqual([]);
     expect(ejecutar).toHaveBeenCalledTimes(1);
     const despues = estadoDe(agenda);
     expect(orgDe(agenda, org(2))).toEqual({ ...fed, fechaUltimoContacto: "2026-12-04", version: fed.version + 1 });

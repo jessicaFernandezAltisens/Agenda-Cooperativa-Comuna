@@ -85,3 +85,9 @@
     @apply boton bg-blanco text-carbon shadow-pizarron-sm hover:bg-papel;
   }
 }
+
+/* Fase 3.7: el buscador tiene su propio botón «Borrar la búsqueda»; se oculta el nativo para no duplicarlo. */
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}

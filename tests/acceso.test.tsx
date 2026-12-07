@@ -178,7 +178,8 @@ describe("Fase 3.2 · Acceso local de demostración", () => {
     expect(c.querySelector("header h1")?.textContent).toBe("Agenda Comuna");
     expect(botonPorTexto(c, "Cerrar sesión")?.getAttribute("type")).toBe("button");
     // En el panel no hay ningún selector que permita cambiar de perfil.
-    expect(c.querySelector('input[name="perfil"], select')).toBeNull();
+    // Fase 3.7: se excluyen los controles del buscador y los filtros (no son selectores de perfil).
+    expect([...c.querySelectorAll('input[name="perfil"], select')].filter((x) => !x.closest("[data-filtros]"))).toEqual([]);
   });
 
   it("AC10. cerrar sesión vuelve a la pantalla de acceso y oculta las pantallas de trabajo", () => {

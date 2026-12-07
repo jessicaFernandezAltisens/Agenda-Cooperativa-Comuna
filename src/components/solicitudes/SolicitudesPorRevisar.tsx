@@ -10,8 +10,7 @@ import type { SolicitudId } from "@/types/solicitud";
 
 /**
  * Fase 3.6 · «Solicitudes por revisar» en el panel: todas las pendientes (también las de organizaciones archivadas,
- * que solo se pueden rechazar). Así el Revisor las encuentra sin buscador y sin abrir fichas archivadas (R-19 sigue
- * abierto: no es una consulta general de archivadas). Desde aquí se abre la ficha de las organizaciones activas.
+ * que solo se pueden rechazar). Desde aquí se abre la ficha de cualquier organización, también archivada (Fase 3.7).
  */
 export function SolicitudesPorRevisar({ datos, onAbrir }: { datos: Readonly<PersistenciaV2>; onAbrir: (o: Organizacion) => void }) {
   const { perfil, actor } = usePerfilActivo();
@@ -64,7 +63,8 @@ export function SolicitudesPorRevisar({ datos, onAbrir }: { datos: Readonly<Pers
                       </button>
                     )
                   )}
-                  {org && org.archivadaEn === null && abierta !== s.id && (
+                  {/* Fase 3.7 (R-19 resuelto): también abre la ficha de una organización archivada, de solo consulta. */}
+                  {org && abierta !== s.id && (
                     <button type="button" onClick={() => onAbrir(org)} className="boton-secundario self-start" data-ver-ficha={org.id}>
                       Ver ficha
                     </button>

@@ -9,7 +9,8 @@ import { ETAPAS, type EtapaId } from "@/config/etapas";
 import { estadoContacto } from "@/lib/seguimiento";
 import type { Fecha } from "@/types/comun";
 import type { ConteoPorEtapa, EstadoContacto, EstadoPropuesta } from "@/types/derivados";
-import type { Organizacion, OrganizacionId } from "@/types/organizacion";
+import { normalizarNombre } from "@/lib/validacion";
+import type { Organizacion, OrganizacionId, TipoOrganizacion } from "@/types/organizacion";
 import type { PersistenciaV2 } from "@/types/persistencia";
 import type { PropuestaComercial, PropuestaId, RevisionPropuestaComercial } from "@/types/propuesta";
 import type { Evento, RefEntidad } from "@/types/registro";
@@ -147,4 +148,56 @@ export function antecedentesDeSolicitud(
       (e) => (e.entidad.tipo === "solicitud" && e.entidad.id === solicitudId) || e.solicitudId === solicitudId,
     ),
   };
+}
+
+// ── Búsqueda y filtros (Fase 3.7) ─────────────────────────────────────────────
+/**
+ * Criterios de búsqueda del panel. Viven solo en memoria de la interfaz: no se guardan ni generan comandos.
+ * `etapa` y `tipo` usan los catálogos aprobados («Sin contacto» no es una etapa).
+ */
+export interface FiltrosOrganizaciones {
+  /** Texto libre: coincidencia parcial por nombre, sin distinguir mayúsculas, tildes ni espacios repetidos. */
+  readonly texto: string;
+  readonly etapa: EtapaId | "todas";
+  readonly tipo: TipoOrganizacion | "todos";
+}
+
+export const FILTROS_INICIALES: FiltrosOrganizaciones = Object.freeze({ texto: "", etapa: "todas", tipo: "todos" });
+
+/** ¿Hay algún criterio aplicado? (texto con contenido real, etapa o tipo). */
+export function hayFiltros(f: FiltrosOrganizaciones): boolean {
+  return normalizarNombre(f.texto) !== "" || f.etapa !== "todas" || f.tipo !== "todos";
+}
+
+/**
+ * CONSULTA FILTRADA CENTRAL (Fase 3.7). La usan el pizarrón y la vista de archivadas, y la reutilizará la
+ * exportación CSV (Fase 5). Condición AND entre texto, etapa y tipo. Reutiliza `normalizarNombre` (la misma
+ * normalización que la regla de nombre único). No crea índices ni guarda resultados: se calcula en cada lectura.
+ * - `alcance: "activas"`: solo organizaciones no archivadas (pizarrón).
+ * - `alcance: "archivadas"`: solo las archivadas (R-19).
+ */
+export function filtrarOrganizaciones(
+  estado: Readonly<PersistenciaV2>,
+  filtros: FiltrosOrganizaciones,
+  alcance: "activas" | "archivadas",
+): readonly Organizacion[] {
+  const texto = normalizarNombre(filtros.texto);
+  return estado.organizaciones.filter(
+    (o) =>
+      (alcance === "activas" ? o.archivadaEn === null : o.archivadaEn !== null) &&
+      (texto === "" || normalizarNombre(o.nombre).includes(texto)) &&
+      (filtros.etapa === "todas" || o.etapa === filtros.etapa) &&
+      (filtros.tipo === "todos" || o.tipo === filtros.tipo),
+  );
+}
+
+export function organizacionesArchivadas(estado: Readonly<PersistenciaV2>): readonly Organizacion[] {
+  return estado.organizaciones.filter((o) => o.archivadaEn !== null);
+}
+
+/** Agrupa por etapa (todas las etapas presentes) una lista ya filtrada. */
+export function agruparPorEtapa(organizaciones: readonly Organizacion[]): Readonly<Record<EtapaId, readonly Organizacion[]>> {
+  const grupos = Object.fromEntries(ETAPAS.map((e) => [e.id, [] as Organizacion[]])) as Record<EtapaId, Organizacion[]>;
+  for (const o of organizaciones) grupos[o.etapa].push(o);
+  return grupos;
 }

@@ -5,16 +5,24 @@ import { ListaSinContacto } from "@/components/layout/ListaSinContacto";
 import { Pizarron } from "@/components/layout/Pizarron";
 import { FichaOrganizacion } from "@/components/organizaciones/FichaOrganizacion";
 import { FormularioOrganizacion } from "@/components/organizaciones/FormularioOrganizacion";
+import { BarraFiltros } from "@/components/panel/BarraFiltros";
+import { OrganizacionesArchivadas, SinResultados } from "@/components/panel/OrganizacionesArchivadas";
+import { ResumenGeneral } from "@/components/panel/ResumenGeneral";
 import { SolicitudesPorRevisar } from "@/components/solicitudes/SolicitudesPorRevisar";
 import { useAgenda, useFaseAgenda, useIniciarAgenda } from "@/estado/AgendaProvider";
 import { CalendarioProvider, useHoy } from "@/estado/calendario";
 import { puedeEjecutar } from "@/estado/formularioOrganizacion";
 import {
+  agruparPorEtapa,
   conteoPorEtapa,
+  FILTROS_INICIALES,
+  filtrarOrganizaciones,
+  hayFiltros,
   organizacionesActivas,
-  organizacionesPorEtapa,
+  organizacionesArchivadas,
   organizacionesSinContacto,
   organizacionPorId,
+  type FiltrosOrganizaciones,
 } from "@/lib/consultas";
 import { usePerfilActivo } from "@/lib/perfilActivo";
 import type { OrganizacionId } from "@/types/organizacion";
@@ -30,7 +38,9 @@ const avisoClase =
  */
 type Vista =
   | { readonly tipo: "pizarron"; readonly creada?: OrganizacionId; readonly enfocar?: OrganizacionId }
-  | { readonly tipo: "ficha"; readonly id: OrganizacionId; readonly aviso?: string }
+  /** `desde`: a dónde vuelve la ficha (Fase 3.7: las archivadas vuelven a su vista). */
+  | { readonly tipo: "ficha"; readonly id: OrganizacionId; readonly aviso?: string; readonly desde?: "pizarron" | "archivadas" }
+  | { readonly tipo: "archivadas"; readonly enfocar?: OrganizacionId }
   | { readonly tipo: "editar"; readonly id: OrganizacionId }
   | { readonly tipo: "nueva" };
 
@@ -67,6 +77,9 @@ function Panel({ estado }: { estado: Readonly<PersistenciaV2> }) {
   // Fase 3.4 (R-17): «hoy» compartido; al cambiar el día se recalculan pizarrón, «Sin contacto» y fichas abiertas.
   const hoy = useHoy();
   const [vista, setVista] = useState<Vista>({ tipo: "pizarron" });
+  // Fase 3.7: búsqueda y filtros, solo en memoria (se conservan al ir y volver de una ficha; no se guardan).
+  const [filtrosActivas, setFiltrosActivas] = useState<FiltrosOrganizaciones>(FILTROS_INICIALES);
+  const [filtrosArchivadas, setFiltrosArchivadas] = useState<FiltrosOrganizaciones>(FILTROS_INICIALES);
 
   if (vista.tipo === "nueva") {
     return (
@@ -79,9 +92,26 @@ function Panel({ estado }: { estado: Readonly<PersistenciaV2> }) {
     );
   }
 
+  if (vista.tipo === "archivadas") {
+    return (
+      <OrganizacionesArchivadas
+        estado={estado}
+        filtros={filtrosArchivadas}
+        onFiltros={setFiltrosArchivadas}
+        enfocar={vista.enfocar}
+        onAbrir={(o) => setVista({ tipo: "ficha", id: o.id, desde: "archivadas" })}
+        onVolver={() => setVista({ tipo: "pizarron" })}
+      />
+    );
+  }
+
+  const pizarra = (v: Extract<Vista, { tipo: "pizarron" }>) => (
+    <Pizarra estado={estado} hoy={hoy} vista={v} setVista={setVista} perfil={perfil} filtros={filtrosActivas} onFiltros={setFiltrosActivas} />
+  );
+
   if (vista.tipo === "ficha" || vista.tipo === "editar") {
     const organizacion = organizacionPorId(estado, vista.id);
-    if (!organizacion) return <Pizarra estado={estado} hoy={hoy} vista={{ tipo: "pizarron" }} setVista={setVista} perfil={perfil} />;
+    if (!organizacion) return pizarra({ tipo: "pizarron" });
     if (vista.tipo === "editar") {
       return (
         <FormularioOrganizacion
@@ -94,6 +124,7 @@ function Panel({ estado }: { estado: Readonly<PersistenciaV2> }) {
         />
       );
     }
+    const aArchivadas = vista.desde === "archivadas";
     return (
       <FichaOrganizacion
         key={vista.id}
@@ -101,7 +132,8 @@ function Panel({ estado }: { estado: Readonly<PersistenciaV2> }) {
         estado={estado}
         hoy={hoy}
         aviso={vista.aviso ?? null}
-        onVolver={() => setVista({ tipo: "pizarron", enfocar: vista.id })}
+        textoVolver={aArchivadas ? "← Volver a archivadas" : undefined}
+        onVolver={() => setVista(aArchivadas ? { tipo: "archivadas", enfocar: vista.id } : { tipo: "pizarron", enfocar: vista.id })}
         onEditar={() => setVista({ tipo: "editar", id: vista.id })}
         onArchivada={() =>
           setVista({ tipo: "ficha", id: vista.id, aviso: "Archivamos la organización. Sus antecedentes siguen guardados." })
@@ -110,7 +142,7 @@ function Panel({ estado }: { estado: Readonly<PersistenciaV2> }) {
     );
   }
 
-  return <Pizarra estado={estado} hoy={hoy} vista={vista} setVista={setVista} perfil={perfil} />;
+  return pizarra(vista);
 }
 
 function Pizarra({
@@ -119,20 +151,27 @@ function Pizarra({
   vista,
   setVista,
   perfil,
+  filtros,
+  onFiltros,
 }: {
   estado: Readonly<PersistenciaV2>;
   hoy: string;
   vista: Extract<Vista, { tipo: "pizarron" }>;
   setVista: (v: Vista) => void;
   perfil: ReturnType<typeof usePerfilActivo>["perfil"];
+  filtros: FiltrosOrganizaciones;
+  onFiltros: (f: FiltrosOrganizaciones) => void;
 }) {
   const activas = organizacionesActivas(estado);
+  // Consulta filtrada central (también la usará la exportación CSV de la Fase 5).
+  const resultados = filtrarOrganizaciones(estado, filtros, "activas");
+  const filtrado = hayFiltros(filtros);
   const contenedor = useRef<HTMLDivElement>(null);
   const abrir = (o: { id: OrganizacionId }) => setVista({ tipo: "ficha", id: o.id });
   // El aviso de éxito se arma con el estado confirmado (el motor ya guardó).
   const creada = vista.creada ? organizacionPorId(estado, vista.creada) : undefined;
 
-  // Al volver al pizarrón, el foco regresa a la tarjeta de la organización (si sigue activa).
+  // Al volver al pizarrón, el foco regresa a la tarjeta de la organización (si sigue visible).
   useEffect(() => {
     if (!vista.enfocar) return;
     const boton = contenedor.current?.querySelector<HTMLButtonElement>(`[aria-label="Etapas de la relación"] [data-abrir-org="${vista.enfocar}"]`);
@@ -155,6 +194,11 @@ function Pizarra({
         </p>
       )}
       {activas.length === 0 && <p className={avisoClase}>Todavía no cargaste ninguna organización.</p>}
+      <ResumenGeneral
+        conteo={conteoPorEtapa(estado)}
+        archivadas={organizacionesArchivadas(estado).length}
+        onArchivadas={() => setVista({ tipo: "archivadas" })}
+      />
       <SolicitudesPorRevisar datos={estado} onAbrir={abrir} />
       <ListaSinContacto
         organizaciones={organizacionesSinContacto(estado, hoy)}
@@ -162,7 +206,16 @@ function Pizarra({
         onAbrir={abrir}
         registrar={puedeEjecutar(perfil, "registrar-contacto") ? { datos: estado } : undefined}
       />
-      <Pizarron porEtapa={organizacionesPorEtapa(estado)} conteo={conteoPorEtapa(estado)} onAbrir={abrir} />
+      {activas.length > 0 && (
+        <BarraFiltros id="filtro-activas" filtros={filtros} onCambio={onFiltros} resultados={resultados.length} total={activas.length} alcance="activas" />
+      )}
+      {filtrado && resultados.length === 0 && <SinResultados onLimpiar={() => onFiltros(FILTROS_INICIALES)} />}
+      <Pizarron
+        porEtapa={agruparPorEtapa(resultados)}
+        conteo={Object.fromEntries(Object.entries(agruparPorEtapa(resultados)).map(([k, v]) => [k, v.length])) as ReturnType<typeof conteoPorEtapa>}
+        onAbrir={abrir}
+        filtrado={filtrado}
+      />
     </div>
   );
 }

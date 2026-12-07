@@ -54,13 +54,18 @@ export function ListaSinContacto({ organizaciones, hoy, onAbrir, registrar }: Pr
           </p>
         </div>
         <p className="text-sm">A quién hay que volver a escribir.</p>
+        <p className="text-xs font-medium" data-alcance-sin-contacto>
+          Alcance general: todas las organizaciones activas, sin búsqueda ni filtros.
+        </p>
         <div role="status" className="empty:hidden" data-aviso-sin-contacto>
           {aviso && (
             <p className="mt-2 rounded-md border-2 border-carbon bg-oliva-claro px-3 py-2 text-sm font-medium">{aviso}</p>
           )}
         </div>
         {cantidad === 0 ? (
-          <p className="mt-2 text-sm text-carbon/70">Nadie superó el límite de días de su etapa. ¡Bien ahí!</p>
+          <p className="mt-2 text-sm text-carbon/70" data-sin-contacto-vacio>
+            No hay organizaciones sin contacto: nadie superó el límite de días de su etapa.
+          </p>
         ) : (
           <ul ref={lista} className="mt-3 flex flex-col gap-2" aria-label="Organizaciones sin contacto">
             {organizaciones.map((o, i) => (
