@@ -4,6 +4,7 @@ import { EtiquetaEtapa } from "@/components/ui/EtiquetaEtapa";
 import { CambiarEtapa } from "@/components/organizaciones/CambiarEtapa";
 import { RegistrarContacto } from "@/components/organizaciones/RegistrarContacto";
 import { PropuestasOrganizacion } from "@/components/propuestas/PropuestasOrganizacion";
+import { SolicitudesOrganizacion, type PanelSolicitud } from "@/components/solicitudes/SolicitudesOrganizacion";
 import { formatoFecha, mensajeRechazo, puedeEjecutar, textoDeValor } from "@/estado/formularioOrganizacion";
 import { useOperacion } from "@/estado/useOperacion";
 import { hoyEnReferencia } from "@/lib/validacion";
@@ -47,6 +48,8 @@ export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolve
   const puedeRegistrarContacto = puedeEjecutar(perfil, "registrar-contacto");
   const botonEtapa = useRef<HTMLButtonElement>(null);
   const [cambiandoEtapa, setCambiandoEtapa] = useState(false);
+  // Fase 3.6: panel de solicitudes abierto (corrección/ajuste, cierre o decisión).
+  const [panelSolicitud, setPanelSolicitud] = useState<PanelSolicitud>(null);
   // Confirmaciones de las acciones de la ficha (solo tras confirmar el motor).
   const [avisoLocal, setAvisoLocal] = useState<string | null>(null);
   const avisoVisible = avisoLocal ?? aviso;
@@ -134,6 +137,14 @@ export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolve
             <CambiarEtapa
               organizacion={o}
               datos={estado}
+              onSolicitarCierre={
+                puedeEjecutar(perfil, "crear-solicitud")
+                  ? () => {
+                      setCambiandoEtapa(false);
+                      setPanelSolicitud("cierre");
+                    }
+                  : undefined
+              }
               onCancelar={() => {
                 setCambiandoEtapa(false);
                 setFoco((f) => ({ a: "etapa", n: f.n + 1 }));
@@ -147,9 +158,14 @@ export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolve
           )}
           {puedeEditar &&
             (o.etapa === "finalizado" ? (
-              <p className="rounded-md border-2 border-carbon bg-carbon-claro px-3 py-2 text-sm" data-aviso-finalizado>
-                Está en Finalizado: corregir sus datos requiere una revisión, así que no se puede editar desde acá.
-              </p>
+              <div className="flex flex-col gap-2 rounded-md border-2 border-carbon bg-carbon-claro px-3 py-2 text-sm" data-aviso-finalizado>
+                <p>Está en Finalizado: corregir sus datos requiere una revisión, así que no se edita directamente.</p>
+                {puedeEjecutar(perfil, "crear-solicitud") && (
+                  <button type="button" onClick={() => setPanelSolicitud("correccion")} className="boton-secundario self-start">
+                    Solicitar ajuste
+                  </button>
+                )}
+              </div>
             ) : (
               <button type="button" onClick={onEditar} className="boton-primario self-start">
                 Editar datos
@@ -177,6 +193,7 @@ export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolve
           )}
         </div>
       )}
+      <SolicitudesOrganizacion organizacion={o} datos={estado} panel={panelSolicitud} setPanel={setPanelSolicitud} />
       <PropuestasOrganizacion organizacion={o} datos={estado} />
     </article>
   );

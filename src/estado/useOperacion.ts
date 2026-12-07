@@ -9,7 +9,7 @@
  * - El éxito solo se informa cuando el motor confirma que guardó.
  */
 import { useCallback, useRef, useState } from "react";
-import { nuevoIdComando, nuevoIdOrganizacion, nuevoIdPropuesta } from "@/estado/ids";
+import { nuevoIdComando, nuevoIdOrganizacion, nuevoIdPropuesta, nuevoIdSolicitud } from "@/estado/ids";
 import { useAgenda } from "@/estado/AgendaProvider";
 import type { Rechazo, ResultadoEjecucion } from "@/motor/tipos";
 import type { ActorId } from "@/config/perfiles";
@@ -23,7 +23,9 @@ export type TipoOperacionOrganizacion =
   | "registrar-contacto" // Fase 3.4
   | "crear-propuesta" // Fase 3.5
   | "crear-revision-propuesta"
-  | "registrar-decision-comercial";
+  | "registrar-decision-comercial"
+  | "crear-solicitud" // Fase 3.6
+  | "decidir-solicitud";
 
 /** Registro existente (con la versión visible al abrir) o registro nuevo (el id se genera con la operación). */
 export type Objetivo = { readonly entidad: RefEntidad; readonly revisionEsperada: number } | "nuevo";
@@ -133,5 +135,6 @@ export function useOperacion(actor: ActorId): Operacion {
 function registroNuevo(tipo: TipoOperacionOrganizacion): RefEntidad {
   if (tipo === "crear-organizacion") return { tipo: "organizacion", id: nuevoIdOrganizacion() };
   if (tipo === "crear-propuesta") return { tipo: "propuesta", id: nuevoIdPropuesta() };
+  if (tipo === "crear-solicitud") return { tipo: "solicitud", id: nuevoIdSolicitud() };
   throw new Error(`${tipo} no crea registros nuevos`);
 }

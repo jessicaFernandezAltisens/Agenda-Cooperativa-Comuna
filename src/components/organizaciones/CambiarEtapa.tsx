@@ -25,11 +25,14 @@ export function CambiarEtapa({
   datos,
   onCambiada,
   onCancelar,
+  onSolicitarCierre,
 }: {
   organizacion: Organizacion;
   datos: Readonly<PersistenciaV2>;
   onCambiada: (etapa: EtapaId) => void;
   onCancelar: () => void;
+  /** Fase 3.6: abre «Solicitar cierre», el único camino hacia Finalizado. */
+  onSolicitarCierre?: () => void;
 }) {
   const { actor } = usePerfilActivo();
   const operacion = useOperacion(actor.id);
@@ -135,9 +138,13 @@ export function CambiarEtapa({
         ))}
       </fieldset>
       <p className="rounded-md border-2 border-carbon bg-carbon-claro px-3 py-2 text-sm" data-aviso-cierre>
-        Para finalizar esta organización necesitás una revisión: una solicitud de cierre que aprueba un Revisor
-        (todavía no está disponible).
+        Para finalizar esta organización necesitás una revisión: una solicitud de cierre que aprueba un Revisor.
         {base.etapa === "finalizado" && " Si la sacás de Finalizado, volver exige otro cierre aprobado."}
+        {onSolicitarCierre && base.etapa !== "finalizado" && (
+          <button type="button" onClick={onSolicitarCierre} className="boton-secundario mt-2 block">
+            Solicitar cierre
+          </button>
+        )}
       </p>
       <div role="status" className="empty:hidden">
         {aviso && <p className="rounded-md border-2 border-carbon bg-cielo-claro px-3 py-2 text-sm font-medium">{aviso}</p>}

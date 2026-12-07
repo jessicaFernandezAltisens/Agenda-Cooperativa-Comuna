@@ -5,6 +5,7 @@ import { ListaSinContacto } from "@/components/layout/ListaSinContacto";
 import { Pizarron } from "@/components/layout/Pizarron";
 import { FichaOrganizacion } from "@/components/organizaciones/FichaOrganizacion";
 import { FormularioOrganizacion } from "@/components/organizaciones/FormularioOrganizacion";
+import { SolicitudesPorRevisar } from "@/components/solicitudes/SolicitudesPorRevisar";
 import { useAgenda, useFaseAgenda, useIniciarAgenda } from "@/estado/AgendaProvider";
 import { CalendarioProvider, useHoy } from "@/estado/calendario";
 import { puedeEjecutar } from "@/estado/formularioOrganizacion";
@@ -154,6 +155,7 @@ function Pizarra({
         </p>
       )}
       {activas.length === 0 && <p className={avisoClase}>Todavía no cargaste ninguna organización.</p>}
+      <SolicitudesPorRevisar datos={estado} onAbrir={abrir} />
       <ListaSinContacto
         organizaciones={organizacionesSinContacto(estado, hoy)}
         hoy={hoy}
