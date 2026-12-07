@@ -828,3 +828,109 @@ Clasificación: **Verificado**, **Parcialmente verificado**, **Pendiente** o **N
 Resumen: 11 verificados (CA-01 a CA-09, CA-13 y CA-15), 3 parcialmente verificados (CA-10, CA-11 con incumplimiento conocido, CA-12) y 2 pendientes (CA-14 y CA-16). No se declaran cumplidos los requisitos de las Fases 4 y 5 ni de la entrega definitiva.
 
 Riesgos: R-20 y R-22 resueltos en la interfaz (el motor no cambia). Sin cambios en R-8 ni R-16 (Fase 4). La exigencia de cero escrituras ante conflictos de versión sigue sin cumplirse (CA-11, Fase 4).
+
+## 22. Integración y cierre de la Fase 3 (Fase 3.10)
+
+**Alcance:** integración en `main` de las subfases 3.1–3.9 por avance rápido (fast-forward), sin cambios funcionales. Este commit de cierre solo modifica `README.md` y `docs/`. No se han tocado el modelo, las reglas del motor, la semilla ni la política de persistencia de rechazos.
+
+### 22.1 Comprobaciones previas
+
+| Comprobación | Resultado |
+|---|---|
+| `main` remoto | `a2625d71173a6fed742a586419fc4ea51b33b334`, el esperado |
+| Rama aprobada | `fase-3.9-auditoria-funcional-accesibilidad` en `2a50d860061bacdb7976360c60f4fc92ec2c5457`, local y remota |
+| Ascendencia | `main` es antecesor de la rama aprobada: integración posible por avance rápido |
+| Cadena de commits | Lineal, 9 commits (3.1 `bee5f5b`, 3.2 `360f8ae`, 3.3 `3593752`, 3.4 `3d76cf7`, 3.5 `770e166`, 3.6 `d0dbb92`, 3.7 `6cc6efc`, 3.8 `a09fae5`, 3.9 `2a50d86`) y sin commits de fusión |
+| Diff respecto a `main` | 70 archivos. Sin cambios en `src/motor`, `src/semilla`, `src/types` ni `.github`. `validacion.ts` solo exporta dos comprobaciones existentes (Fases 3.3 y 3.5), sin reglas nuevas. `package.json` añade solo `jsdom` (pruebas, Fase 3.1). `vitest.config.ts` incluye `.tsx`. `config/perfiles.ts` solo cambia los textos de interfaz. Ninguna prueba de las Fases 1 y 2 se ha modificado |
+| Ramas | Las 20 ramas de fase y `main` siguen en el remoto |
+
+### 22.2 Validación técnica (clon limpio de `2a50d86`)
+
+`npm ci` correcto. 557 pruebas superadas en 19 archivos: 0 fallidas, 0 omitidas, 0 pendientes (`todo`) y 0 marcadas como fallo esperado. No hay `skip`, `only`, `todo`, `fails` ni equivalentes. `tsc -b` sin errores y `npm run build` correcto.
+
+Adaptaciones de pruebas de la Fase 3 (revisadas, ninguna debilita lo que se valida):
+
+- RX1–RX8: solo cambia la preparación, por el acceso.
+- AC9, EC10 y EC12: excluyen únicamente los controles de `[data-filtros]`.
+- AC13: compara los datos de negocio y excluye las acciones `data-accion`.
+- SO22: «Ver ficha» existe para las archivadas desde que se resolvió R-19.
+- BF19: admite el botón de navegación «Historial de movimientos» y sigue exigiendo el rechazo del motor.
+- OU12: usa el texto desambiguado.
+
+Todas están documentadas en la sección 10.
+
+### 22.3 Validación funcional final (casos A–L)
+
+Evidencia combinada: pruebas existentes con el motor real y la semilla real en jsdom, más un recorrido de extremo a extremo en Chromium sobre la compilación limpia, a 1280 px y a 360 px, con resultados idénticos en ambos anchos.
+
+| Caso | Recorrido en navegador | Pruebas |
+|---|---|---|
+| A. Acceso y perfiles | Clave incorrecta anunciada; entrada y salida con los tres perfiles; perfil visible en el encabezado | AC1–AC19 |
+| B. Alta, duplicado y fecha futura | «Ya hay una organización llamada…» y «La fecha no puede ser posterior a hoy»; después, alta válida | OU3, OU6, OU7, O4–O9 |
+| C. Federación | En «Sin contacto» con 18 días; tras registrar el contacto, 0 días, sigue en Propuesta enviada y sale de la lista | EC12, CI-1 |
+| D. Etapa y contadores | Consulta 3 → 2 y Trabajo en curso 2 → 3 al instante | EC3, OU5 |
+| E. Rechazo y nueva revisión | — (cubierto por pruebas) | PU22, PU16–PU19, CI-2, HM33B |
+| F. Corrección, cierre y ajuste | — (cubierto por pruebas) | SO35A, SO35C, CI-3, HM33C, HM33D |
+| G. Archivo | Sale del pizarrón; ficha archivada e historial consultables | OU15–OU17, BF17, BF18, HM4 |
+| H. Buscador y filtros | «cooperativa» + Propuesta enviada → 2; + tipo → 1; «Limpiar filtros»; 0 escrituras | BF8–BF11 |
+| I. Historial | Federación con período de un día → 1 movimiento; «Desde» posterior a «Hasta» rechazado; 0 escrituras | HM3–HM13 |
+| J. Recarga | Copia idéntica, 0 escrituras al recargar y alta conservada | OU20, EC25, PU32, SO33, AU24 |
+| K. Prevenciones de interfaz | «Contacto registrado hoy» desactivado; solicitud equivalente avisada con 0 escrituras | AU1–AU14 |
+| L. Perfiles | Revisor sin acciones de Operación; Auditor sin ninguna acción de escritura | AC17, PM1–PM3, CI-6, PU25, PU26, SO25–SO28, BF19, AU16, AU17 |
+
+### 22.4 Persistencia y trazabilidad
+
+Tras el recorrido completo:
+
+- `localStorage` contiene una sola clave, `agenda-comuna:estado`. La copia tiene `schemaVersion` 2, `revision` 10 y solo las colecciones del modelo, sin contadores persistidos.
+- Hay 11 eventos: los 6 de la semilla y 5 nuevos.
+- Sigue habiendo un único antecedente rechazado, el de la semilla: los avisos de interfaz no generan rechazos.
+
+Otras comprobaciones:
+
+- La semilla solo se crea si la clave no existe y no se regenera al volver a entrar (SE18, SE20, SE21, SE23, AC12), y una copia válida vacía se conserva (SE19). No hay contadores guardados (PE3).
+- Consultar, buscar y filtrar no escriben (AU23, BF11).
+- El éxito se muestra solo tras confirmar el guardado, y ante un fallo se conservan el borrador y el identificador (OU22, EC21, PU27, PU28, SO29, SO30).
+
+No se ha cambiado la política de persistencia de rechazos.
+
+### 22.5 Revisión visual y accesibilidad
+
+Pantallas revisadas en Chromium, sin errores ni avisos de consola y sin desplazamiento horizontal: acceso, panel, ficha, formularios (con errores), cambiar etapa, propuestas comerciales, solicitudes y su formulario, decisión de solicitud, decisión comercial, confirmación de archivo, archivadas, panel con filtros e historial con detalle. Las 14 pantallas se revisaron en los dos anchos (1280 y 360 px). No hay regresiones visuales: se conservan la identidad visual y el voseo rioplatense.
+
+Sigue siendo válida la evidencia de accesibilidad de la Fase 3.9 (axe-core con 0 incumplimientos, teclado y retorno del foco), porque desde entonces no hay cambios en el código. No se declara la conformidad completa con WCAG 2.2 AA.
+
+**Observación O-1 (texto, pendiente de autorización).** En «Cambiar etapa» aparece: «Para finalizar esta organización necesitás una revisión: una solicitud de cierre que aprueba un Revisor» (`CambiarEtapa.tsx`). Es la misma ambigüedad con «revisión comercial» que la Fase 3.9 corrigió en el aviso de Finalizado. No impide ningún flujo. No se ha corregido porque la Fase 3.10 no admite cambios en la interfaz.
+
+### 22.6 Matriz de aceptación al cierre de la Fase 3
+
+Sin cambios respecto a la Fase 3.9, porque no hay evidencia nueva que justifique reclasificar ningún criterio. El detalle por criterio está en la sección 21.4.
+
+| Estado | Criterios |
+|---|---|
+| Verificado | CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CA-09, CA-13, CA-15 |
+| Parcialmente verificado | CA-10 (R-8 y R-16), CA-11 (**incumplimiento conocido**: un conflicto de revisión deja una escritura técnica; el briefing exige conflicto explícito y ninguna escritura; corrección obligatoria en la Fase 4), CA-12 (migración y restauración, Fase 4) |
+| Pendiente | CA-14 (exportación y conciliación, Fase 5), CA-16 (repositorio compartido y URL de vista previa, entrega definitiva) |
+
+**El encargo de Kodarvia no está completado.**
+
+### 22.7 Riesgos y limitaciones al cierre
+
+| Riesgo | Estado |
+|---|---|
+| R-8 | Abierto. Un reintento de contacto después de medianoche se rechaza. **Fase 4** |
+| R-16 | Abierto. Si falla el registro técnico de un rechazo y se recarga, el rechazo se reevalúa. **Fase 4** |
+| Escrituras técnicas ante conflictos de revisión | **Incumplimiento** del briefing (CA-11). Corrección obligatoria en la **Fase 4** |
+| R-20, R-22 | Resueltos en la interfaz, no en el motor |
+| R-21 | Motivo de la decisión comercial opcional, conforme al modelo aprobado |
+| R-14 | Limitación documentada de la base histórica sintética |
+| R-4 | Limitación de una sola sesión de edición |
+| R-18 | Acceso local de demostración, sin autenticación real |
+
+Los demás riesgos y decisiones se conservan como están en la sección 11.1.
+
+**Alcance pendiente.**
+
+- **Fase 4:** migración v1 → v2, restauración de copias, R-8, R-16 y cero escrituras ante conflictos de versión.
+- **Fase 5:** exportación CSV/JSON y conciliación con sus fuentes y filtros (CA-14).
+- **Entrega definitiva:** compartir el repositorio con partners@kodarvia.com y publicar la URL de vista previa (CA-16).

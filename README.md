@@ -4,7 +4,31 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 3.9, auditoría funcional y de accesibilidad, pendiente de aprobación.** La Fase 3.9 no añade módulos: corrige los defectos de accesibilidad encontrados (contraste, jerarquía de títulos, Escape y retorno del foco al cerrar paneles), resuelve en la interfaz R-20 («Contacto registrado hoy») y R-22 (aviso de solicitud pendiente equivalente) y clasifica los 16 criterios oficiales de aceptación (`docs/criterios-de-aceptacion.md`; matriz en `docs/modelo-de-datos.md`, sección 21). Siguen pendientes la Fase 4 (migración, restauración, R-8, R-16 y cero escrituras ante conflictos de versión), la Fase 5 (exportación y conciliación) y la entrega definitiva. La app abre en una pantalla de acceso (clave de demostración y perfil); después muestra el pizarrón con los datos confirmados (semilla incluida). Desde las tarjetas y desde «Sin contacto» se abre la ficha de cada organización; Operación puede crear, editar y archivar organizaciones, cambiar su etapa y registrar un contacto con un clic (también desde «Sin contacto»). Los días sin contacto se actualizan solos al cambiar el día en Montevideo. En cada ficha están sus propuestas comerciales: Operación crea propuestas y nuevas revisiones tras un rechazo; el Revisor registra la decisión; todas las revisiones quedan como antecedentes de solo lectura. Operación pide correcciones, ajustes (en Finalizado) y cierres; el Revisor los revisa desde la ficha o desde «Solicitudes por revisar», y solo su aprobación aplica los cambios o lleva a Finalizado. El panel tiene buscador y filtros por etapa y tipo (combinados), un resumen general con los totales y la vista «Organizaciones archivadas», de solo consulta. El «Historial de movimientos» muestra, de solo lectura, todo lo confirmado (por organización, tipo de registro y período) con el detalle de cada evento. Ver `docs/modelo-de-datos.md`, secciones 13 a 21. Están hechas la estructura base, la identidad visual, el modelo de datos (tipos, persistencia y validación de copias) y el motor de reglas completo: organizaciones (crear, editar, archivar), cambio de etapa, registro de contacto, cálculo de «Sin contacto», propuestas comerciales con sus revisiones y decisiones, y solicitudes de corrección, ajuste y cierre, con sus consultas. La semilla sintética (10 organizaciones de ejemplo con sus antecedentes) se genera solo cuando la clave no existe. Todavía no hay migración, restauración ni exportación.
+**Estado: Fase 3 integrada en `main` (Fase 3.10), pendiente de la aprobación del cierre definitivo.** La demostración local es funcional de punta a punta para los tres perfiles. Siguen pendientes la Fase 4 (migración v1 → v2, restauración de copias, R-8, R-16 y cero escrituras ante conflictos de versión), la Fase 5 (exportación CSV/JSON y conciliación) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 22; criterios oficiales en `docs/criterios-de-aceptacion.md`.
+
+## Estado de la Fase 3
+
+| Subfase | Contenido |
+|---|---|
+| 3.1 | Inicialización de la agenda y conexión del motor con React |
+| 3.2 | Acceso local con clave de demostración y perfiles Operación, Revisor y Auditor |
+| 3.3 | Creación, edición, consulta y archivo de organizaciones |
+| 3.4 | Cambio de etapa, registro de contacto con un clic y calendario de Montevideo |
+| 3.5 | Propuestas comerciales, decisiones y revisiones vinculadas |
+| 3.6 | Correcciones, ajustes, cierres y su aprobación por el Revisor |
+| 3.7 | Buscador, filtros combinados, resumen general y organizaciones archivadas |
+| 3.8 | Historial de movimientos por registro y período |
+| 3.9 | Auditoría funcional y de accesibilidad; «Contacto registrado hoy» y aviso de solicitud equivalente (solo interfaz) |
+
+**Qué se puede hacer.** Entrar con la clave y un perfil; ver el pizarrón por etapas, el resumen general y «Sin contacto»; buscar y filtrar (etapa y tipo, combinados); abrir la ficha de cada organización. Operación crea, edita y archiva organizaciones, cambia etapas, registra contactos, crea propuestas y nuevas revisiones tras un rechazo y pide correcciones, ajustes y cierres. El Revisor registra las decisiones comerciales y aprueba o rechaza las solicitudes (nunca las propias). El Auditor consulta todo sin poder escribir. Todos consultan las archivadas y el historial de movimientos (por organización, tipo de registro y período).
+
+**Pruebas y compilación (Fase 3.10, instalación limpia).** `npm ci`, 557 pruebas superadas (0 fallidas, 0 omitidas, 0 pendientes, 0 marcadas como fallo esperado), `tsc -b` sin errores y `npm run build` correcto.
+
+**Matriz de aceptación (16 criterios oficiales).** Verificados: CA-01 a CA-09, CA-13 y CA-15. Parcialmente verificados: CA-10, CA-11 (incumplimiento conocido: un conflicto de revisión deja hoy una escritura técnica; el briefing exige ninguna escritura; se corrige en la Fase 4) y CA-12. Pendientes: CA-14 y CA-16. **El encargo de Kodarvia no está completado.**
+
+**Riesgos abiertos.** R-8 (reintento de contacto después de medianoche, Fase 4), R-16 (fallo al persistir un rechazo técnico, Fase 4) y las escrituras técnicas ante conflictos de revisión (Fase 4). R-20 y R-22 están resueltos solo en la interfaz, no en el motor.
+
+**Limitaciones de la demostración local.** Sin autenticación real: la clave es pública y el perfil se elige libremente (R-18). Una sola sesión de edición: varias pestañas pueden sobrescribirse (R-4). La base histórica de la semilla es sintética y los datos iniciales no tienen evento de alta (R-14). El motivo de una decisión comercial es opcional, conforme al modelo (R-21). Los datos viven solo en este navegador.
 
 Stack: Vite + React 18 + TypeScript + Tailwind CSS 3.
 Datos: solo `localStorage`, en una única clave (`agenda-comuna:estado`). No hay backend ni servicios externos; las tipografías van empaquetadas con `@fontsource`.
