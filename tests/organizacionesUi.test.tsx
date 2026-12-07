@@ -68,7 +68,8 @@ const tarjeta = (c: HTMLElement, id: string) => c.querySelector(`[aria-label="Et
 const enSinContacto = (c: HTMLElement, id: string) => c.querySelector(`[aria-label="Organizaciones sin contacto"] [data-abrir-org="${id}"]`);
 const cantidadEnEtapa = (c: HTMLElement, etapa: string) => c.querySelector(`[aria-labelledby="etapa-${etapa}"] .sr-only`)?.textContent;
 const alerta = (c: HTMLElement) => c.querySelector('[role="alert"]')?.textContent ?? null;
-const estadoMensaje = (c: HTMLElement) => c.querySelector('[role="status"]')?.textContent ?? null;
+// Fase 4.2: se excluye la región permanente de rechazos pendientes (vacía si no hay), que ahora precede a las demás.
+const estadoMensaje = (c: HTMLElement) => c.querySelector('[role="status"]:not([data-region-pendientes])')?.textContent ?? null;
 const campo = <T extends HTMLElement = HTMLInputElement>(c: HTMLElement, id: string) => c.querySelector<T>(`#${id}`)!;
 
 function elegir(select: HTMLSelectElement, valor: string) {

@@ -43,8 +43,9 @@
  *
  * Fase 4.2 · R-16 (opción 1): los rechazos definitivos cuyo registro técnico quedó pendiente se incorporan, sin
  * ninguna llamada adicional a `guardar`, a la SIGUIENTE escritura autorizada (una operación aplicada o el registro
- * técnico de otro rechazo), dentro de la misma copia y de forma atómica: se valida la copia completa, y solo si el
- * guardado se confirma dejan de estar pendientes. No cambian entidades, eventos ni la revisión global. Nunca en
+ * técnico de otro rechazo), dentro de la misma copia y de forma atómica: cada pendiente se prueba UNO A UNO contra la
+ * copia completa (uno inválido no bloquea a los demás ni el registro de un rechazo nuevo, y sigue en memoria), la
+ * copia final se valida entera, y solo si el guardado se confirma los incorporados dejan de estar pendientes. No cambian entidades, eventos ni la revisión global. Nunca en
  * conflictos, repeticiones idempotentes ni `id-reutilizado` (no escriben). Si se pierde la memoria de la sesión antes
  * de un guardado correcto, un rechazo que nunca se persistió no se puede recuperar (riesgo residual documentado).
  */
@@ -191,14 +192,18 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
    */
   function registrarRechazo(estado: PersistenciaV2, comando: Comando, r: Rechazo, hoy: Fecha, instante: Instante): string | null {
     const propio = antecedenteDe(comando, r, instante);
-    // R-16 (opción 1): los demás pendientes viajan en esta MISMA escritura autorizada.
-    const otros = pendientesParaIncorporar(estado, comando.id);
-    const nuevo: PersistenciaV2 = {
-      ...estado,
-      antecedentesRechazados: [...estado.antecedentesRechazados, ...otros.map((o) => o.antecedente), propio],
-    };
-    const validacion = validarV2(nuevo, hoy);
+    const solo: PersistenciaV2 = { ...estado, antecedentesRechazados: [...estado.antecedentesRechazados, propio] };
+    const validacion = validarV2(solo, hoy);
     if (!validacion.ok) return `Registro de rechazo inválido: ${validacion.motivo}: ${validacion.detalle}`;
+    // R-16 (opción 1): los demás pendientes viajan en esta MISMA escritura autorizada, uno a uno (Fase 4.2,
+    // validación complementaria): un pendiente que no pueda incorporarse no impide registrar este rechazo.
+    const previos = incorporar(estado, pendientesParaIncorporar(estado, comando.id), hoy);
+    let nuevo: PersistenciaV2 = { ...previos.copia, antecedentesRechazados: [...previos.copia.antecedentesRechazados, propio] };
+    let otros = previos.ids;
+    if (otros.length > 0 && !validarV2(nuevo, hoy).ok) {
+      nuevo = solo;
+      otros = [];
+    }
     let escritura;
     try {
       escritura = adaptador.guardar(nuevo, hoy);
@@ -207,9 +212,26 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
     }
     if (!escritura.ok) return escritura.detalle;
     confirmado = congelar(nuevo);
-    marcarRegistrados(otros.map((o) => o.id));
+    marcarRegistrados(otros);
     for (const fn of suscriptores) fn(confirmado);
     return null;
+  }
+
+  /**
+   * R-16: incorpora los pendientes UNO A UNO sobre `base`, en orden, conservando solo los que mantienen válida la copia
+   * completa. Los que no, siguen pendientes en memoria, sin modificarse ni descartarse. No escribe.
+   */
+  function incorporar(base: PersistenciaV2, lista: readonly { id: string; antecedente: AntecedenteRechazado }[], hoy: Fecha) {
+    let copia = base;
+    const ids: string[] = [];
+    for (const p of lista) {
+      const candidata: PersistenciaV2 = { ...copia, antecedentesRechazados: [...copia.antecedentesRechazados, p.antecedente] };
+      if (validarV2(candidata, hoy).ok) {
+        copia = candidata;
+        ids.push(p.id);
+      }
+    }
+    return { copia, ids };
   }
 
   function antecedenteDe(comando: Comando, r: Rechazo, instante: Instante): AntecedenteRechazado {
@@ -440,16 +462,13 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
       return rechazoDefinitivo(estado, aEjecutar, preparado, hoy);
     }
 
-    // R-16 (opción 1): los rechazos con registro pendiente viajan en esta misma escritura, si la copia completa
-    // sigue siendo válida; si no, se guarda solo la operación y los pendientes siguen en memoria.
-    const incorporados = pendientesParaIncorporar(estado);
-    let candidato = preparado.nuevo;
-    if (incorporados.length > 0) {
-      const conPendientes: PersistenciaV2 = {
-        ...preparado.nuevo,
-        antecedentesRechazados: [...preparado.nuevo.antecedentesRechazados, ...incorporados.map((o) => o.antecedente)],
-      };
-      if (validarV2(conPendientes, hoy).ok) candidato = conPendientes;
+    // R-16 (opción 1): los rechazos con registro pendiente viajan en esta misma escritura, UNO A UNO: solo los que
+    // mantienen válida la copia completa; los demás siguen pendientes en memoria. La operación ya es válida por sí
+    // sola (paso 10); la copia final se valida entera antes de guardar.
+    let { copia: candidato, ids: incorporados } = incorporar(preparado.nuevo, pendientesParaIncorporar(estado), hoy);
+    if (incorporados.length > 0 && !validarV2(candidato, hoy).ok) {
+      candidato = preparado.nuevo;
+      incorporados = [];
     }
 
     // 11. Una sola escritura
@@ -469,7 +488,7 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
     // 12. Confirmación, solo después de guardar correctamente
     reintentosContacto.delete(id);
     confirmado = congelar(candidato);
-    if (candidato !== preparado.nuevo) marcarRegistrados(incorporados.map((o) => o.id));
+    marcarRegistrados(incorporados);
     for (const fn of suscriptores) fn(confirmado);
     return { estado: "aplicado", aplicado: preparado.aplicado, repetido: false };
   }

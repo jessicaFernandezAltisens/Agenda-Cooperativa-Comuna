@@ -491,7 +491,9 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 4.1 · Conflictos de versión sin escrituras (`tests/conflictos.test.tsx`, jsdom, adaptador real de `localStorage` envuelto en un contador de todas las llamadas a `guardar`, más espías sobre `setItem`, `removeItem` y `clear`): CV1–CV18 | 18 |
 | **Subtotal hasta la Fase 4.1** | **575** |
 | Fase 4.2 · Idempotencia y recuperación (`tests/recuperacion.test.tsx`, jsdom, adaptador real instrumentado que distingue llamadas a `guardar` de escrituras completadas, reloj móvil): RC1–RC16 (R-8), RP1–RP22 y RP5b (R-16) | 39 |
-| **Total** | **614**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 4.2** | **614** |
+| Fase 4.2 · Correcciones de la validación complementaria (`tests/avisoAntecedentes.test.tsx`: región accesible permanente, franja fija, incorporación individual de antecedentes y reproducción de R-23): VC1–VC15 | 15 |
+| **Total** | **629**, sin fallos esperados, omitidas ni pendientes |
 
 Fase 3.9: se adaptó una comprobación anterior. OU12 buscaba el texto «requiere una revisión» en el aviso de Finalizado; el texto se desambiguó (podía confundirse con una revisión comercial) y ahora dice «requiere una solicitud de ajuste que apruebe un Revisor»; OU12 comprueba lo mismo con el texto nuevo. Pruebas de control: 15 regresiones introducidas a propósito (sin «Contacto registrado hoy», sin el guardián del clic, «ya hoy» que tapa el reintento, sin control de duplicado al continuar o al confirmar, reintentos bloqueados, sin normalizar espacios, partida ignorada, rechazadas contadas como pendientes, comparación que nunca coincide, sin retorno del foco, sin Escape en propuestas, sin foco tras cancelar el alta, jerarquía de títulos del panel del Revisor, texto ambiguo de Finalizado); todas hicieron fallar al menos una prueba. El guardián del clic no se detectaba al principio (el botón desactivado no tiene acción) y se añadió AU2b, que cubre el único caso en que actúa: pasada la medianoche, antes del siguiente aviso del calendario.
 
@@ -562,6 +564,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-16 | Si el registro técnico de un rechazo falla y se recarga antes de reenviarlo, el comando se vuelve a evaluar (no había resultado permanente). Desde la Fase 4.1 no afecta a los conflictos de versión, que no tienen registro técnico | Bajo: solo con un fallo del almacenamiento | **Mitigado parcialmente (Fase 4.2)**, no resuelto | Los rechazos pendientes viajan en la siguiente escritura autorizada, sin llamadas adicionales (R-16-1), y hay un aviso de salida mientras haya pendientes (R-16-3). **Residual:** si se pierde la memoria sin ningún guardado correcto, el rechazo nunca persistido es irrecuperable y el comando se reevalúa; p. ej. R-16e, una fecha futura que deja de serlo al día siguiente (R-16-2 no autorizada). Varias pestañas: R-4 (sección 24) | — | CA-10 (caso límite) |
 | R-17 | **Nuevo (Fase 3.1).** «Hoy» se calculaba al renderizar: con la página abierta después de medianoche (Montevideo), los días sin contacto no se actualizaban hasta el siguiente cambio confirmado o recarga | — | **Resuelto (Fase 3.4)** | `CalendarioProvider` (sección 16): un único temporizador por minuto más comprobación al recuperar el foco, al volver a una pestaña oculta y en `pageshow`; usa `agenda.hoy()` (America/Montevideo, reloj inyectable). No escribe ni genera eventos | — | «Sin contacto» |
 | R-22 | **Nuevo (Fase 3.6).** Se pueden crear varias solicitudes pendientes iguales sobre la misma organización (por ejemplo, dos cierres) | Bajo: ruido; aprobar la segunda la rechaza el motor por conflicto o porque ya está en Finalizado | **Resuelto en la interfaz (Fase 3.9)**; el motor las sigue admitiendo | Antes de enviar (y otra vez al confirmar) la interfaz busca una pendiente con la misma organización, el mismo tipo, la misma versión de partida y los mismos campos y valores normalizados (el motivo no cuenta): avisa, deja consultar la existente, conserva el borrador y no envía nada. No sustituye la idempotencia del motor por id de comando (sección 21) | — | Solicitudes |
+| R-23 | **Nuevo (Fase 4.2).** Si el reloj del sistema retrocede por debajo de una fecha ya confirmada, la copia resultante de cualquier operación deja de ser válida «hoy» (fecha futura) y la operación se rechaza con `regla-incumplida`, aunque sea válida. El registro de ese rechazo también falla (queda pendiente) y, al corregirse el reloj, se incorpora: la operación válida queda **rechazada para siempre** con su id | Medio: pérdida de una operación válida por una incidencia temporal ajena a sus datos | **Abierto** (solo diagnosticado y reproducido: VC15) | Sección 24.6. Propuesta: tratar como **resultado no definitivo** el fallo de validación cuando la copia confirmada YA es inválida con la fecha actual (retroceso), sin escribir ni recordarlo; el mismo id se reintenta cuando el reloj se corrige | Pendiente de autorización | CA-10, CA-12 |
 | R-21 | **Nuevo (Fase 3.5).** El motivo de la decisión comercial es opcional (A-21), también en los rechazos: puede quedar un rechazo sin motivo | Bajo | Aceptado por el modelo | La interfaz lo pide como «Motivo (opcional)» y lo muestra «Sin motivo» | Solo si se decide hacerlo obligatorio (cambio de modelo) | Decisión comercial |
 | R-20 | **Nuevo (Fase 3.4).** «Registrar contacto» sobre una organización ya contactada hoy genera un evento sin cambio de fecha | Bajo: ruido en el historial | **Resuelto en la interfaz (Fase 3.9)**; la regla del motor no cambia | Si el último contacto es hoy (Montevideo) la acción se muestra desactivada como «Contacto registrado hoy», sin comando ni evento; se reactiva al cambiar el día y nunca tapa un reintento pendiente (sección 21) | — | Registrar contacto |
 | R-19 | **Nuevo (Fase 3.3).** Las organizaciones archivadas no tenían vía de consulta en la interfaz | — | **Resuelto (Fase 3.7)** | Vista «Organizaciones archivadas» para los tres perfiles, con búsqueda, filtros, fecha de archivo y ficha de solo consulta; también se abre desde «Solicitudes por revisar». Sin cambios en el motor ni en el modelo | — | Archivo |
@@ -1062,7 +1065,7 @@ No cambian el formato persistido, los tipos de comando, las reglas de negocio, l
 
 Un rechazo definitivo cuyo registro técnico no se pudo guardar queda en la memoria de la sesión con `pendiente: true` y el **instante del rechazo**. Desde la Fase 4.2 se incorpora a la **siguiente escritura autorizada**: una operación aplicada o el registro técnico de otro rechazo.
 
-- **Sin llamadas adicionales a `guardar`:** viaja dentro de esa misma copia. La copia completa se valida antes de guardar; si no fuera válida, se guarda solo la operación y los pendientes siguen en memoria.
+- **Sin llamadas adicionales a `guardar`:** viaja dentro de esa misma copia. Desde las correcciones de 24.6, cada pendiente se prueba **uno a uno** contra la copia completa: solo se incorporan los que la mantienen válida, y los demás siguen en memoria. La copia final se valida entera antes de guardar.
 - **Atómico:** los pendientes se retiran de la memoria **solo tras confirmar el guardado**. Si el guardado falla, se conservan todos, igual que el estado confirmado.
 - **Sin efectos de negocio:** no cambian entidades, no hay eventos ficticios y la revisión global sube solo por la operación. Se conservan el comando original, su resultado y `registradoEn` igual al instante del rechazo. No hay duplicados.
 - **Nunca** en conflictos de versión, repeticiones idempotentes ni `id-reutilizado`, que no escriben.
@@ -1132,3 +1135,62 @@ Hay dos mutaciones equivalentes, documentadas:
 | CA-11 | **Verificado** (Fase 4.1). Los conflictos siguen sin escrituras y sin incorporar pendientes (RP17) |
 | CA-12 | **Parcialmente verificado.** El fallo del adaptador conserva el estado, el borrador y el id, también tras medianoche. Falta la migración y la restauración |
 | CA-14, CA-16 | Pendientes |
+
+### 24.6 Correcciones de la validación complementaria (Fase 4.2)
+
+**Incidencia 1. El aviso quedaba fuera de la vista en el móvil.**
+
+- `AvisoRechazosPendientes` pasa a ser una franja `sticky top-0` (z-30). Es hijo directo de `#root`, que abarca toda la página y no tiene `overflow` en ningún ancestro, así que el `sticky` funciona sin cambiar la estructura.
+- Mientras la franja se ve, `scroll-padding-top` (su altura + 8 px) evita que un control enfocado con el teclado quede debajo.
+- No se desplaza la página al inicio ni se mueve el foco. Cuando aparece la franja, el anclaje de desplazamiento de Chromium compensa su altura y el contenido no salta.
+
+**Incidencia 2. Región accesible siempre montada.**
+
+- La región `role="status"`, `aria-live="polite"`, `aria-atomic="true"` existe siempre. Está vacía y sin altura cuando no hay pendientes, sin `display:none` ni `aria-hidden`.
+- Su texto cambia solo cuando cambia la cantidad de pendientes, así que no hay anuncios repetidos.
+- Se ha comprobado la estructura del DOM, no con lectores de pantalla reales: no se declara la compatibilidad con ellos.
+
+**Incidencia 3. Incorporación individual.**
+
+- `incorporar()` prueba los pendientes **uno a uno**, en orden, contra la copia completa. Solo incorpora los que la mantienen válida; los demás siguen pendientes en memoria, sin modificarse ni descartarse, y el aviso sigue visible.
+- `registrarRechazo` valida primero el antecedente propio. Un pendiente inválido ya no impide registrar un rechazo nuevo.
+- Se mantienen:
+  - una sola llamada a `guardar` por operación autorizada, con la copia final validada entera;
+  - retirar de memoria solo los pendientes efectivamente guardados;
+  - ningún cambio si el guardado falla;
+  - cero escrituras en conflictos, repeticiones e `id-reutilizado`.
+- No ha hecho falta cambiar el modelo ni la validación.
+- Las pruebas generan antecedentes inválidos con un mecanismo aislado: un reloj inyectado en el año 10000 en el momento del rechazo. No hay funciones de manipulación en producción.
+
+**Adaptación.** El ayudante `estadoMensaje` de `organizacionesUi` tomaba el primer `role="status"` de la página. Ahora excluye la región permanente de pendientes y sigue leyendo el mismo mensaje de la operación.
+
+**Controles.** Cada corrección se eliminó a propósito y hizo fallar al menos una prueba:
+
+| Corrección eliminada | Pruebas que fallan |
+|---|---|
+| Volver a «todo o nada» | VC2, VC6, VC9, VC11 y VC14 |
+| Un pendiente inválido bloquea el registro nuevo | VC6, VC8 y VC9 |
+| Retirar pendientes no incorporados | VC2, VC7, VC11 y VC14 |
+| Región no permanente | VC1–VC3 |
+| Sin `sticky` | VC3 |
+| Sin `scroll-padding` | VC3 |
+| Sin `aria-atomic` | VC1 |
+
+**R-23 (nuevo): retroceso del reloj del sistema. Diagnóstico y reproducción (VC15), sin solución implementada.**
+
+- **Qué falla:** `validarV2(copia resultante, hoy)` en el paso 10 de `preparar`. Con el reloj atrasado, una fecha ya confirmada (por ejemplo, `fechaUltimoContacto` del día siguiente) resulta futura: `fecha-invalida`, fecha de último contacto futura. Es ajena a la operación.
+- **Quién lo convierte en definitivo:** `preparar` devuelve `rechazo("regla-incumplida", …)` y `rechazoDefinitivo` lo trata como rechazo de negocio.
+- **Alcance:** afecta a los comandos que se aplicarían (todos se rechazan) y a los registros técnicos. Estos también validan la copia completa y fallan, así que quedan pendientes sin ninguna llamada a `guardar`.
+- **El id original** queda asociado al rechazo en la sesión.
+- **Pendientes:** se acumulan en memoria mientras dura el retroceso, y el estado confirmado se conserva.
+- **Al volver el reloj a una fecha válida:** la siguiente escritura incorpora esos rechazos. La operación válida queda **rechazada para siempre**, también tras recargar. Una incidencia temporal del reloj puede, por tanto, anular de forma permanente una operación válida.
+
+**Alternativas** (no implementadas; no relajan validaciones ni tocan `validarV2` ni `validarEstructuraComando`):
+
+- **A, recomendada.** En el paso 10, si la copia resultante no es válida, comprobar si la copia **confirmada actual** tampoco lo es con la fecha de hoy.
+  - Si tampoco lo es, el fallo no se debe a la operación sino a la fecha del dispositivo. Se devolvería un resultado **no definitivo** (por ejemplo, `no-disponible`, con el motivo «la fecha del dispositivo es anterior a datos ya confirmados»), sin escribir ni recordarlo, como un fallo de persistencia.
+  - Se conservan el estado confirmado y el borrador, y el mismo id se reintenta cuando el reloj se corrige.
+  - El registro de rechazos durante el retroceso seguiría el mecanismo de pendientes.
+- **B.** Además, un aviso de interfaz cuando la fecha del dispositivo sea anterior a la última fecha confirmada, que desaconseje operar hasta corregirla.
+- **C, descartada.** Tratar como no definitivo cualquier fallo del paso 10. También ocultaría fallos reales de una regla.
+
