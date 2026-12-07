@@ -353,11 +353,22 @@ describe("Fase 2.1 · Motor: fallos de persistencia", () => {
   });
 
   it("P4m. un fallo no se recuerda: el mismo id puede usarse después con otros datos", () => {
-    const { adaptador } = adaptadorEnMemoria(base());
-    const motor = motorCon(adaptador);
+    // Fase 4.2: se comprueba con un comando que no es «registrar contacto» (reglas reales): un fallo de guardado
+    // no deja resultado y el mismo id puede usarse después con otros datos.
+    const { adaptador, registro } = adaptadorEnMemoria(base());
+    const motor = crearMotor({ adaptador, reloj: RELOJ, generarIdEvento });
+    const editar = (localidad: string): Copia => ({ ...contacto("cmd_p4"), tipo: "editar-organizacion", datos: { campos: { localidad } } });
     adaptador.fallarProximas(1);
-    expect(motor.ejecutar(contacto("cmd_p4", "2026-12-01")).estado).toBe("fallo-persistencia");
-    expect(motor.ejecutar(contacto("cmd_p4", "2026-12-02"))).toMatchObject({ estado: "aplicado" });
+    expect(motor.ejecutar(editar("Florida")).estado).toBe("fallo-persistencia");
+    expect(motor.ejecutar(editar("Durazno"))).toMatchObject({ estado: "aplicado" });
+    // Excepción autorizada (R-8): un «registrar contacto» que falló conserva su intento; otros datos con el mismo
+    // id se rechazan sin escrituras.
+    const conPrueba = motorCon(adaptador); // regla de prueba de «registrar contacto»
+    const intentos = registro.intentos + registro.intentosTecnicos;
+    adaptador.fallarProximas(1);
+    expect(conPrueba.ejecutar(contacto("cmd_p4c", "2026-12-01", { revisionEsperada: 2 })).estado).toBe("fallo-persistencia");
+    expect(conPrueba.ejecutar(contacto("cmd_p4c", "2026-12-02", { revisionEsperada: 2 }))).toMatchObject({ estado: "rechazado", codigo: "id-reutilizado" });
+    expect(registro.intentos + registro.intentosTecnicos).toBe(intentos + 1); // solo el intento fallido
   });
 });
 

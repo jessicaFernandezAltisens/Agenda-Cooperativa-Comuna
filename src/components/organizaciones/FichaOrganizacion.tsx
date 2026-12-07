@@ -6,6 +6,7 @@ import { RegistrarContacto } from "@/components/organizaciones/RegistrarContacto
 import { PropuestasOrganizacion } from "@/components/propuestas/PropuestasOrganizacion";
 import { SolicitudesOrganizacion, type PanelSolicitud } from "@/components/solicitudes/SolicitudesOrganizacion";
 import { formatoFecha, mensajeRechazo, puedeEjecutar, textoDeValor } from "@/estado/formularioOrganizacion";
+import { useAgenda } from "@/estado/AgendaProvider";
 import { useOperacion } from "@/estado/useOperacion";
 import { hoyEnReferencia } from "@/lib/validacion";
 import { estadoContacto } from "@/lib/seguimiento";
@@ -40,6 +41,7 @@ const ETIQUETA_FILA: Record<string, string> = {
 /** Ficha de consulta con los campos del modelo aprobado. Las acciones se muestran solo a quien puede ejecutarlas. */
 export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolver, onEditar, onArchivada, textoVolver = "← Volver al pizarrón", onHistorial }: Props) {
   const { perfil } = usePerfilActivo();
+  const agenda = useAgenda();
   const titulo = useRef<HTMLHeadingElement>(null);
   const botonArchivar = useRef<HTMLButtonElement>(null);
   const [confirmando, setConfirmando] = useState(false);
@@ -126,7 +128,14 @@ export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolve
             <RegistrarContacto
               organizacion={o}
               datos={estado}
-              onRegistrado={() => setAvisoLocal("Contacto registrado. Último contacto: hoy.")}
+              onRegistrado={(fecha) =>
+                // R-8: si se confirmó al día siguiente, se informa la fecha real del contacto (no se fuerza «hoy»).
+                setAvisoLocal(
+                  fecha === agenda.hoy()
+                    ? "Contacto registrado. Último contacto: hoy."
+                    : `Contacto registrado con la fecha en que lo intentaste: ${formatoFecha(fecha)}.`,
+                )
+              }
             />
           )}
           {puedeCambiarEtapa && !cambiandoEtapa && (

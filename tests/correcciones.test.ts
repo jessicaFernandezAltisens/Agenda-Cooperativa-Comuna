@@ -212,7 +212,10 @@ describe("Fase 2.7.1 · R-3: fallo al guardar un rechazo", () => {
     expect(m.ejecutar(propuestaPara("cmd_n10", "org_n10"))).toBe(r);
     expect(tecnicos(guardado()).map((x) => x.comando.id)).toEqual(["cmd_n10"]);
     expect(guardado().propuestas.some((p) => p.id === "prp_cmd_n10")).toBe(false);
-    expect(registro.tecnicas).toBe(1);
+    // Fase 4.2 (R-16, opción 1): el antecedente pendiente viajó en la escritura del alta de la organización, sin
+    // llamada adicional; el reenvío posterior ya no necesita escribir. Queda registrado una sola vez.
+    expect(registro.tecnicas).toBe(0);
+    expect(registro.escrituras).toBe(1);
     // Mientras estaba pendiente, otros datos con el mismo id también se rechazan sin escritura.
     expect(m.ejecutar(cmd("cmd_n10", "registrar-contacto", O(5), 1, { fecha: HOY }))).toMatchObject({ codigo: "id-reutilizado" });
   });

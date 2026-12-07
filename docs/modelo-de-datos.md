@@ -207,6 +207,8 @@ La tensión con «rechazar sin modificar el estado»: B no modifica el estado co
 
 #### Resolución (Fase 2.7.1): opción B, D-9 revisada
 
+> **Fase 4.2:** los rechazos con registro pendiente se incorporan a la siguiente escritura autorizada (sección 24); N10 se adaptó.
+>
 > **Fase 4.1:** los conflictos de versión ya no se registran. Cumplen el requisito de cero escrituras y se recuerdan solo en la sesión; tras recargar se reevalúan. Lo que sigue describe la Fase 2.7.1, y la tabla incluye ya la fila del conflicto. Detalle en la sección 23.
 
 **Compatibilidad**, distinguiendo el **estado de negocio confirmado** (organizaciones, propuestas, solicitudes, eventos, comandos aplicados y revisión global) del **registro técnico de resultados** (`antecedentesRechazados`):
@@ -487,7 +489,9 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 3.9 · Auditoría funcional y accesibilidad, R-20 y R-22 (`tests/auditoria.test.tsx`, jsdom, motor integrado, reloj móvil, `setInterval` simulado): AU1–AU25 y AU2b | 26 |
 | **Subtotal hasta la Fase 3.10.1** | **557** |
 | Fase 4.1 · Conflictos de versión sin escrituras (`tests/conflictos.test.tsx`, jsdom, adaptador real de `localStorage` envuelto en un contador de todas las llamadas a `guardar`, más espías sobre `setItem`, `removeItem` y `clear`): CV1–CV18 | 18 |
-| **Total** | **575**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 4.1** | **575** |
+| Fase 4.2 · Idempotencia y recuperación (`tests/recuperacion.test.tsx`, jsdom, adaptador real instrumentado que distingue llamadas a `guardar` de escrituras completadas, reloj móvil): RC1–RC16 (R-8), RP1–RP22 y RP5b (R-16) | 39 |
+| **Total** | **614**, sin fallos esperados, omitidas ni pendientes |
 
 Fase 3.9: se adaptó una comprobación anterior. OU12 buscaba el texto «requiere una revisión» en el aviso de Finalizado; el texto se desambiguó (podía confundirse con una revisión comercial) y ahora dice «requiere una solicitud de ajuste que apruebe un Revisor»; OU12 comprueba lo mismo con el texto nuevo. Pruebas de control: 15 regresiones introducidas a propósito (sin «Contacto registrado hoy», sin el guardián del clic, «ya hoy» que tapa el reintento, sin control de duplicado al continuar o al confirmar, reintentos bloqueados, sin normalizar espacios, partida ignorada, rechazadas contadas como pendientes, comparación que nunca coincide, sin retorno del foco, sin Escape en propuestas, sin foco tras cancelar el alta, jerarquía de títulos del panel del Revisor, texto ambiguo de Finalizado); todas hicieron fallar al menos una prueba. El guardián del clic no se detectaba al principio (el botón desactivado no tiene acción) y se añadió AU2b, que cubre el único caso en que actúa: pasada la medianoche, antes del siguiente aviso del calendario.
 
@@ -547,7 +551,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-5 | Modificaciones ordinarias sobre organizaciones archivadas | — | **Resuelto (Fase 2.3)** | Rechazadas en el motor (sección 6.3) | — | — |
 | R-6 | Una edición (o corrección) con los mismos valores genera un evento sin cambios reales | Bajo: ruido en el historial | **Resuelto en la interfaz de edición (Fase 3.3)**; la regla de dominio no cambia (el motor lo sigue admitiendo) | El formulario compara con la versión de partida, tras normalizar, y sin cambios efectivos no envía ningún comando; solo envía los campos que cambian. Las correcciones (solicitudes) llegarán en su fase | Correcciones: fase de solicitudes | Edición |
 | R-7 | `localidad: ""` es admitida; que `contactoRol` sea un rol no se puede verificar | Bajo | **Resuelto en la interfaz (Fase 3.3)** respecto a la localidad; el rol sigue sin poder verificarse | Los formularios envían `null` si la localidad queda vacía o con solo espacios, y orientan a escribir un rol («nunca el nombre de una persona»). El motor no cambia | — | Alta y edición |
-| R-8 | `registrar-contacto` lleva la fecha y debe ser «hoy»: un reintento tras un fallo de guardado después de medianoche (Montevideo) se rechaza | Bajo | Abierto | La interfaz emitirá un comando nuevo con la fecha del día | Fase 4 | CA-10 (reintento con el mismo id) |
+| R-8 | `registrar-contacto` lleva la fecha y debe ser «hoy»: un reintento tras un fallo de guardado después de medianoche (Montevideo) se rechaza | Bajo | **Resuelto dentro de la sesión (Fase 4.2)** | El motor recuerda en la sesión el comando que falló al guardar y el día de referencia de ese intento; el reintento con el mismo id y los mismos datos se aplica con la fecha original y el instante real de confirmación (sección 24). Tras recargar no hay memoria: el siguiente clic registra el contacto de ese día | — | CA-10 (reintento con el mismo id) |
 | R-9 | Una propuesta pendiente de una organización archivada no puede decidirse (las solicitudes sí pueden rechazarse) | Bajo | Aceptado [T] | Protección del archivo lógico | Solo si se pide registrar respuestas tras archivar | — |
 | R-10 | Una propuesta aceptada es final: sin nueva revisión ni retirada | Bajo | Aceptado (modelo) | — | Solo si se amplía el modelo | — |
 | R-11 | Una solicitud pendiente queda obsoleta si la organización cambia por cualquier motivo, incluido un contacto registrado (aprobarla da `conflicto-version`) | Medio en el flujo de trabajo | Aceptado; **atendido en la interfaz (Fase 3.6)** | El Revisor la rechaza y Operación crea otra; el modelo no prevé retirarla. La interfaz avisa de la partida desactualizada, explica el conflicto al aprobar (sin efectos) y permite rechazar y pedir otra (caso D) | — | Solicitudes |
@@ -555,7 +559,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-13 | Edición directa de una organización en Finalizado sin Revisor | — | **Resuelto respecto a la edición genérica directa** (Fase 2.7.1) | `editar-organizacion` rechazado en Finalizado; los datos se corrigen con una solicitud de ajuste. Siguen abiertas, por decisiones aprobadas, `registrar-contacto` (solo fecha de hoy) y la salida de Finalizado (A-2, trazada; volver exige otro cierre del Revisor) | — | Cierres y correcciones |
 | R-14 | El estado base de la semilla (revisión 0) contiene fechas posteriores al primer antecedente: propuestas creadas a −20, −18 y −3 días y siete contactos posteriores a −40 | Bajo: los antecedentes son coherentes entre sí; afecta a una reconstrucción «a una fecha» anterior | **Documentado como limitación de la base sintética** (sección 7.5) | Base sintética sin fecha de corte histórica única; sin eventos inventados | Fase 3 (historial por período, R-15) | Historial por período |
 | R-15 | **Nuevo (Fase 2.7).** El briefing pide historial por registro **y período**; solo existía `historialDeRegistro` | — | **Resuelto (Fase 3.8)** | Consulta central `consultarHistorial` (organización, tipo de registro y período en días de Montevideo, inclusivos) y vista «Historial de movimientos» de solo lectura; los datos iniciales sin evento (R-14) se muestran como «Sin antecedente disponible» | — | Historial |
-| R-16 | Si el registro técnico de un rechazo falla y se recarga antes de reenviarlo, el comando se vuelve a evaluar (no había resultado permanente). Desde la Fase 4.1 no afecta a los conflictos de versión, que no tienen registro técnico | Bajo: solo con un fallo del almacenamiento | **Abierto**, no cerrado definitivamente | El rechazo se devuelve con `registroPendiente` y la interfaz conserva el id y el borrador para reenviarlo | **Fase 4** (recuperación) | CA-10 (caso límite) |
+| R-16 | Si el registro técnico de un rechazo falla y se recarga antes de reenviarlo, el comando se vuelve a evaluar (no había resultado permanente). Desde la Fase 4.1 no afecta a los conflictos de versión, que no tienen registro técnico | Bajo: solo con un fallo del almacenamiento | **Mitigado parcialmente (Fase 4.2)**, no resuelto | Los rechazos pendientes viajan en la siguiente escritura autorizada, sin llamadas adicionales (R-16-1), y hay un aviso de salida mientras haya pendientes (R-16-3). **Residual:** si se pierde la memoria sin ningún guardado correcto, el rechazo nunca persistido es irrecuperable y el comando se reevalúa; p. ej. R-16e, una fecha futura que deja de serlo al día siguiente (R-16-2 no autorizada). Varias pestañas: R-4 (sección 24) | — | CA-10 (caso límite) |
 | R-17 | **Nuevo (Fase 3.1).** «Hoy» se calculaba al renderizar: con la página abierta después de medianoche (Montevideo), los días sin contacto no se actualizaban hasta el siguiente cambio confirmado o recarga | — | **Resuelto (Fase 3.4)** | `CalendarioProvider` (sección 16): un único temporizador por minuto más comprobación al recuperar el foco, al volver a una pestaña oculta y en `pageshow`; usa `agenda.hoy()` (America/Montevideo, reloj inyectable). No escribe ni genera eventos | — | «Sin contacto» |
 | R-22 | **Nuevo (Fase 3.6).** Se pueden crear varias solicitudes pendientes iguales sobre la misma organización (por ejemplo, dos cierres) | Bajo: ruido; aprobar la segunda la rechaza el motor por conflicto o porque ya está en Finalizado | **Resuelto en la interfaz (Fase 3.9)**; el motor las sigue admitiendo | Antes de enviar (y otra vez al confirmar) la interfaz busca una pendiente con la misma organización, el mismo tipo, la misma versión de partida y los mismos campos y valores normalizados (el motivo no cuenta): avisa, deja consultar la existente, conserva el borrador y no envía nada. No sustituye la idempotencia del motor por id de comando (sección 21) | — | Solicitudes |
 | R-21 | **Nuevo (Fase 3.5).** El motivo de la decisión comercial es opcional (A-21), también en los rechazos: puede quedar un rechazo sin motivo | Bajo | Aceptado por el modelo | La interfaz lo pide como «Motivo (opcional)» y lo muestra «Sin motivo» | Solo si se decide hacerlo obligatorio (cambio de modelo) | Decisión comercial |
@@ -1031,3 +1035,100 @@ En SO21 solo se actualizó un comentario.
 | R-3 | Sin cambios para los rechazos registrables; los conflictos quedan fuera del registro |
 | R-16 | Abierto. Ya no afecta a los conflictos |
 | R-8 | Abierto (no se ha resuelto) |
+
+## 24. Idempotencia y recuperación: R-8 y R-16 (Fase 4.2)
+
+**Autorizado:** R-8, opción A; R-16, opciones 1 (incorporación a la siguiente escritura autorizada) y 3 (aviso de salida); CV16 como limitación documentada. **No autorizado:** R-16-2, es decir, una validación temporal basada en el instante del comando; `validarEstructuraComando` no cambia.
+
+No cambian el formato persistido, los tipos de comando, las reglas de negocio, los permisos ni la semilla. Tampoco se añaden claves, `sessionStorage` ni cookies.
+
+### 24.1 R-8: reintento de «Registrar contacto» después de medianoche (resuelto dentro de la sesión)
+
+**Causa.** La regla exige `datos.fecha === ctx.hoy`, y `ctx.hoy` era el día de la ejecución. Un reintento exacto después de medianoche se rechazaba (`regla-incumplida`) y ese rechazo quedaba registrado: el contacto se perdía.
+
+**Implementación** (`motor.ts`):
+- Memoria de sesión `reintentosContacto`, que guarda el id, el comando original completo y el día de referencia del intento. Solo se llena cuando un `registrar-contacto` **supera todas las comprobaciones y falla al guardar**, y se conserva aunque haya fallos seguidos.
+- Al reintentar con el mismo id y los mismos datos, se ejecuta el comando **original** y se evalúa de nuevo por completo: estado vigente, permisos, referencias y revisión esperada. Nunca se reutiliza un estado candidato anterior.
+- Solo la regla de registrar contacto recibe como `ctx.hoy` el día de referencia. El reloj del motor no cambia. La estructura y la validación completa (`validarV2`) usan la fecha real.
+- El evento guarda el **instante real de confirmación**, y `fechaUltimoContacto` la **fecha del intento original**. Son dos datos distintos.
+- Un comando nuevo no se beneficia de esta memoria: la fecha de ayer se sigue rechazando. El mismo id con otros datos da `id-reutilizado`, sin llamadas a `guardar`.
+- Un conflicto durante el reintento se devuelve sin escrituras (Fase 4.1). Una vez confirmado, manda la idempotencia persistida.
+
+**Interfaz.** «Probá de nuevo» reenvía el mismo comando. Si se confirma otro día, la ficha dice «Contacto registrado con la fecha en que lo intentaste: dd/mm/aaaa.» y no «hoy». **Los días sin contacto se calculan respecto a la fecha original:** al día siguiente son **1**, no 0. Los indicadores no se alteran.
+
+**Límite.** Esta memoria solo existe en la sesión. Si se recarga, la interfaz también pierde el borrador, y el siguiente clic registra el contacto con la fecha de ese día.
+
+### 24.2 R-16: incorporación atómica de los rechazos pendientes (mitigado parcialmente)
+
+Un rechazo definitivo cuyo registro técnico no se pudo guardar queda en la memoria de la sesión con `pendiente: true` y el **instante del rechazo**. Desde la Fase 4.2 se incorpora a la **siguiente escritura autorizada**: una operación aplicada o el registro técnico de otro rechazo.
+
+- **Sin llamadas adicionales a `guardar`:** viaja dentro de esa misma copia. La copia completa se valida antes de guardar; si no fuera válida, se guarda solo la operación y los pendientes siguen en memoria.
+- **Atómico:** los pendientes se retiran de la memoria **solo tras confirmar el guardado**. Si el guardado falla, se conservan todos, igual que el estado confirmado.
+- **Sin efectos de negocio:** no cambian entidades, no hay eventos ficticios y la revisión global sube solo por la operación. Se conservan el comando original, su resultado y `registradoEn` igual al instante del rechazo. No hay duplicados.
+- **Nunca** en conflictos de versión, repeticiones idempotentes ni `id-reutilizado`, que no escriben.
+- Un comando con el rechazo pendiente no se vuelve a evaluar en la sesión, y su resultado no cambia.
+
+**Aviso de salida (R-16-3).** `AvisoRechazosPendientes`, montado en `App`, fuera de la sesión.
+
+- Mientras haya pendientes, muestra un aviso (`role="status"`) y registra `beforeunload` con el mecanismo estándar del navegador.
+- Cuando todos se guardan, el aviso desaparece y se retira el oyente.
+- No escribe ni bloquea la salida, y advierte de que el navegador no siempre pide confirmación.
+- El motor se reutiliza durante toda la página: cerrar sesión o cambiar de perfil **no pierde** los pendientes. La agenda expone `rechazosPendientes()` y `suscribirPendientes()`, que solo leen memoria.
+
+### 24.3 Garantías
+
+| Situación | Dentro de la sesión | Tras recargar |
+|---|---|---|
+| Comando aplicado | Un efecto, mismo resultado, sin escrituras al repetir | Igual (persistido) |
+| `registrar-contacto` que falló al guardar | Reintento con mismo id y fecha original (R-8) | Sin memoria: el borrador se perdió; un clic nuevo registra el contacto de ese día |
+| Rechazo registrado | Mismo resultado | Igual (persistido) |
+| Rechazo con registro pendiente | Mismo resultado sin reevaluar; se guarda con la siguiente escritura autorizada | Si ya se guardó, igual. **Si no, es irrecuperable:** se reevalúa |
+| Conflicto de versión (CV16) | Mismo resultado, cero escrituras | Se reevalúa. Si la revisión era anterior, siempre conflicto; si era posterior, podría aplicarse (limitación documentada) |
+| Mismo id con otros datos | `id-reutilizado`, sin escrituras | Igual si hay resultado persistido |
+
+**Imposibilidad reconocida.** Si el almacenamiento falla y se pierde la memoria de la sesión antes de cualquier guardado correcto, un rechazo que nunca llegó a persistirse **no se puede recuperar** (RP22).
+
+**Riesgos residuales:**
+- **R-16e:** una fecha futura que deja de serlo al día siguiente se aplica tras recargar (RP16; R-16-2 no autorizada).
+- **Varias pestañas (R-4):** otra pestaña puede cambiar condiciones sin que esta sesión llegue a guardar.
+
+**R-16g** (un cambio en otro registro dentro de la sesión) queda **resuelto**: la escritura que cambia la condición incorpora el rechazo (RP15).
+
+### 24.4 Pruebas y controles
+
+Se conservan las 575 pruebas. Dos se adaptaron porque fijaban comportamientos que el encargo cambia expresamente:
+
+- **P4m:** el principio «un fallo de guardado no deja resultado» se comprueba con un comando que no es registrar contacto. Para registrar contacto, el mismo id con otros datos ahora da `id-reutilizado` sin escrituras (condición 3 de R-8).
+- **N10:** el antecedente pendiente viaja en la escritura del alta, en lugar de en una escritura técnica aparte. Sigue registrado una sola vez y sin reevaluar el negocio.
+
+Se añaden 39 pruebas: RC1–RC16 y RP1–RP22, más RP5b. **Total: 614.**
+
+**Controles.** Cada mecanismo se eliminó a propósito y hizo fallar al menos una prueba:
+
+| Mecanismo eliminado | Pruebas que fallan |
+|---|---|
+| Memoria de R-8 | RC3–RC16 y P4m |
+| Día de referencia | RC3–RC16 |
+| `id-reutilizado` del intento | RC10 y P4m |
+| Ejecutar el comando original | RC4 |
+| Incorporación en operaciones | RP2, RP5, RP7, RP10, RP13–RP15, RP19, RP20 y N10 |
+| Incorporación en registros técnicos | RP5b |
+| Retirar los pendientes antes de confirmar | RP12, RP13 y N10 |
+| No marcar los incorporados | Varias |
+| Instante del rechazo | RP7 |
+| `beforeunload` (quitarlo o dejarlo siempre activo) | RP19 |
+| Avisos de pendientes en la agenda | RP19 y RP20 |
+| Mensaje con la fecha real | RC16 |
+
+Hay dos mutaciones equivalentes, documentadas:
+- La deduplicación contra la copia es defensiva: los incorporados solo se marcan tras confirmar, y la validación rechaza ids duplicados.
+- Olvidar el intento de R-8 al confirmar no tiene efecto observable, porque la idempotencia persistida va antes.
+
+### 24.5 Criterios
+
+| Criterio | Estado |
+|---|---|
+| CA-10 | **Parcialmente verificado.** Dentro de la sesión se cumple, con R-8 resuelto. Tras recargar quedan los residuos de 24.3 |
+| CA-11 | **Verificado** (Fase 4.1). Los conflictos siguen sin escrituras y sin incorporar pendientes (RP17) |
+| CA-12 | **Parcialmente verificado.** El fallo del adaptador conserva el estado, el borrador y el id, también tras medianoche. Falta la migración y la restauración |
+| CA-14, CA-16 | Pendientes |

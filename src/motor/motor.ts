@@ -31,8 +31,22 @@
  *   sesión; reenviar el mismo comando reintenta solo el registro.
  * - Comandos no identificables (forma básica inválida): su rechazo se recuerda solo en la sesión.
  * - Mismo id con otros datos y un resultado registrado: `id-reutilizado`, SIN escritura y sin registrarse.
- * - Fallo de persistencia de una operación: no es un resultado definitivo. No se recuerda; el estado confirmado
- *   no cambia y el mismo id puede reintentarse.
+ * - Fallo de persistencia de una operación: no es un resultado definitivo. No se recuerda como resultado; el estado
+ *   confirmado no cambia y el mismo id puede reintentarse.
+ *
+ * Fase 4.2 · R-8 (opción A): si `registrar-contacto` supera TODAS las comprobaciones y falla al guardar, se recuerda
+ * en la sesión el comando original y el día de referencia de ese intento. El reintento con el mismo id y los mismos
+ * datos ejecuta el comando ORIGINAL y se evalúa de nuevo por completo (estado vigente, permisos, referencias y
+ * revisión esperada); solo la regla de registrar contacto usa el día de referencia como «hoy». La estructura y la
+ * validación completa usan la fecha real; el evento lleva el instante real de confirmación. Un comando nuevo nunca
+ * se beneficia de esa memoria; el mismo id con otros datos se rechaza (`id-reutilizado`) sin escrituras.
+ *
+ * Fase 4.2 · R-16 (opción 1): los rechazos definitivos cuyo registro técnico quedó pendiente se incorporan, sin
+ * ninguna llamada adicional a `guardar`, a la SIGUIENTE escritura autorizada (una operación aplicada o el registro
+ * técnico de otro rechazo), dentro de la misma copia y de forma atómica: se valida la copia completa, y solo si el
+ * guardado se confirma dejan de estar pendientes. No cambian entidades, eventos ni la revisión global. Nunca en
+ * conflictos, repeticiones idempotentes ni `id-reutilizado` (no escriben). Si se pierde la memoria de la sesión antes
+ * de un guardado correcto, un rechazo que nunca se persistió no se puede recuperar (riesgo residual documentado).
  */
 import { ACTORES_DEMO, type PerfilId } from "@/config/perfiles";
 import { PERFIL_POR_COMANDO, COMANDOS_DE_CREACION } from "@/config/permisos";
@@ -90,6 +104,8 @@ export interface Motor {
   readonly lectura: LecturaPersistencia["estado"];
   /** Se notifica SOLO después de una escritura correcta. Devuelve la función para anular la suscripción. */
   suscribir(fn: (estado: Readonly<PersistenciaV2>) => void): () => void;
+  /** R-16 (Fase 4.2): cantidad de rechazos definitivos cuyo registro técnico sigue pendiente (solo en memoria). */
+  rechazosPendientes(): number;
 }
 
 const rechazo = (
@@ -140,15 +156,21 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
 
   /**
    * Rechazos recordados en la sesión (nunca fallos de persistencia de operaciones):
-   * `pendiente` = definitivo e identificable, pero su registro técnico todavía no se ha guardado.
+   * `pendiente` = definitivo e identificable, pero su registro técnico todavía no se ha guardado; `instante` es el
+   * instante del rechazo, que se conserva como `registradoEn` cuando por fin se guarda.
    */
-  const sesion = new Map<string, { readonly comando: unknown; readonly resultado: Rechazo; readonly pendiente: boolean }>();
+  const sesion = new Map<
+    string,
+    { readonly comando: unknown; readonly resultado: Rechazo; readonly pendiente: boolean; readonly instante?: Instante }
+  >();
+  /** R-8: `registrar-contacto` válidos cuyo guardado falló. Solo en memoria; nunca es un resultado. */
+  const reintentosContacto = new Map<string, { readonly comando: Comando; readonly hoyReferencia: Fecha }>();
   const suscriptores = new Set<(estado: Readonly<PersistenciaV2>) => void>();
 
   function resultadoAnterior(
     estado: PersistenciaV2,
     id: string,
-  ): { comando: unknown; resultado: ResultadoComando; pendiente?: boolean } | null {
+  ): { comando: unknown; resultado: ResultadoComando; pendiente?: boolean; instante?: Instante } | null {
     const aplicado = estado.comandosAplicados.find((a) => a.comando.id === id);
     if (aplicado) return { comando: aplicado.comando, resultado: { estado: "aplicado", aplicado, repetido: true } };
     // La sesión primero: devuelve el MISMO objeto de resultado que la primera vez.
@@ -167,16 +189,14 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
    * Solo cambia esa colección: el estado de negocio (entidades, eventos y revisión global) queda intacto.
    * Devuelve null si se guardó, o el detalle del fallo de persistencia.
    */
-  function registrarRechazo(estado: PersistenciaV2, comando: Comando, r: Rechazo, hoy: Fecha): string | null {
-    const antecedente: AntecedenteRechazado = {
-      comando: comando as unknown as AntecedenteRechazado["comando"],
-      codigo: r.codigo,
-      detalle: r.detalle,
-      sintetico: false,
-      registradoEn: instanteDe(reloj),
-      ...(r.conflicto ? { conflicto: r.conflicto } : {}),
+  function registrarRechazo(estado: PersistenciaV2, comando: Comando, r: Rechazo, hoy: Fecha, instante: Instante): string | null {
+    const propio = antecedenteDe(comando, r, instante);
+    // R-16 (opción 1): los demás pendientes viajan en esta MISMA escritura autorizada.
+    const otros = pendientesParaIncorporar(estado, comando.id);
+    const nuevo: PersistenciaV2 = {
+      ...estado,
+      antecedentesRechazados: [...estado.antecedentesRechazados, ...otros.map((o) => o.antecedente), propio],
     };
-    const nuevo: PersistenciaV2 = { ...estado, antecedentesRechazados: [...estado.antecedentesRechazados, antecedente] };
     const validacion = validarV2(nuevo, hoy);
     if (!validacion.ok) return `Registro de rechazo inválido: ${validacion.motivo}: ${validacion.detalle}`;
     let escritura;
@@ -187,8 +207,42 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
     }
     if (!escritura.ok) return escritura.detalle;
     confirmado = congelar(nuevo);
+    marcarRegistrados(otros.map((o) => o.id));
     for (const fn of suscriptores) fn(confirmado);
     return null;
+  }
+
+  function antecedenteDe(comando: Comando, r: Rechazo, instante: Instante): AntecedenteRechazado {
+    return {
+      comando: comando as unknown as AntecedenteRechazado["comando"],
+      codigo: r.codigo,
+      detalle: r.detalle,
+      sintetico: false,
+      registradoEn: instante,
+      ...(r.conflicto ? { conflicto: r.conflicto } : {}),
+    };
+  }
+
+  /**
+   * R-16: rechazos con registro pendiente que todavía no están en la copia (sin duplicados), en el orden en que
+   * se produjeron. Nunca incluye conflictos: no se recuerdan como pendientes.
+   */
+  function pendientesParaIncorporar(estado: PersistenciaV2, excluir?: string) {
+    const yaRegistrados = new Set<string>(estado.antecedentesRechazados.map((a) => a.comando.id));
+    const lista: { id: string; antecedente: AntecedenteRechazado }[] = [];
+    for (const [id, e] of sesion) {
+      if (!e.pendiente || id === excluir || yaRegistrados.has(id)) continue;
+      lista.push({ id, antecedente: antecedenteDe(e.comando as Comando, e.resultado, e.instante ?? instanteDe(reloj)) });
+    }
+    return lista;
+  }
+
+  /** Solo tras confirmar el guardado: los incorporados dejan de estar pendientes (el resultado no cambia). */
+  function marcarRegistrados(ids: readonly string[]): void {
+    for (const id of ids) {
+      const e = sesion.get(id);
+      if (e) sesion.set(id, { ...e, pendiente: false });
+    }
   }
 
   /**
@@ -201,17 +255,24 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
       sesion.set(comando.id, { comando, resultado: r, pendiente: false });
       return r;
     }
-    const fallo = registrarRechazo(estado, comando, r, hoy);
+    const instante = instanteDe(reloj);
+    const fallo = registrarRechazo(estado, comando, r, hoy, instante);
     if (fallo === null) {
-      sesion.set(comando.id, { comando, resultado: r, pendiente: false });
+      sesion.set(comando.id, { comando, resultado: r, pendiente: false, instante });
       return r;
     }
-    sesion.set(comando.id, { comando, resultado: r, pendiente: true });
+    sesion.set(comando.id, { comando, resultado: r, pendiente: true, instante });
     return { ...r, registroPendiente: { detalle: fallo } };
   }
 
   /** Pasos 3 a 10. No toca el estado confirmado ni escribe. */
-  function preparar(estado: PersistenciaV2, comando: Comando, hoy: Fecha, instante: Instante): Rechazo | Preparado {
+  function preparar(
+    estado: PersistenciaV2,
+    comando: Comando,
+    hoy: Fecha,
+    instante: Instante,
+    hoyReferencia: Fecha = hoy,
+  ): Rechazo | Preparado {
     // 3. Estructura
     const estructura = validarEstructuraComando(comando, hoy);
     if (!estructura.ok) return rechazo("datos-invalidos", estructura.detalle);
@@ -247,7 +308,8 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
       comando,
       perfil,
       estado,
-      hoy,
+      // R-8: la excepción temporal se limita a registrar contacto (reintento legítimo tras un fallo de guardado).
+      hoy: comando.tipo === "registrar-contacto" ? hoyReferencia : hoy,
       instante,
       buscar: (ref) => buscarRegistro(estado, ref),
       exigirVersion: (ref, esperada) => {
@@ -352,9 +414,10 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
       // Rechazo cuyo registro quedó pendiente: se reintenta SOLO el registro, sin reevaluar el negocio.
       if (anterior.pendiente) {
         const r = anterior.resultado as Rechazo;
-        const fallo = registrarRechazo(estado, anterior.comando as Comando, r, hoy);
+        const instante = anterior.instante ?? instanteDe(reloj);
+        const fallo = registrarRechazo(estado, anterior.comando as Comando, r, hoy, instante);
         if (fallo === null) {
-          sesion.set(id, { comando: anterior.comando, resultado: r, pendiente: false });
+          sesion.set(id, { comando: anterior.comando, resultado: r, pendiente: false, instante });
           return r;
         }
         return { ...r, registroPendiente: { detalle: fallo } };
@@ -362,24 +425,51 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
       return anterior.resultado;
     }
 
+    // R-8: ¿reintento legítimo de un registro de contacto que falló al guardar?
+    const previo = reintentosContacto.get(id);
+    if (previo && !mismosDatos(previo.comando, comando)) {
+      return rechazo("id-reutilizado", `El id ${id} ya tiene un intento en curso con otros datos.`);
+    }
+    // Se ejecuta el comando ORIGINAL, evaluado de nuevo por completo (nunca un estado candidato anterior).
+    const aEjecutar = previo ? previo.comando : comando;
+
     // 3 a 10
-    const preparado = preparar(estado, comando, hoy, instanteDe(reloj));
-    if ("estado" in preparado) return rechazoDefinitivo(estado, comando, preparado, hoy);
+    const preparado = preparar(estado, aEjecutar, hoy, instanteDe(reloj), previo?.hoyReferencia ?? hoy);
+    if ("estado" in preparado) {
+      reintentosContacto.delete(id);
+      return rechazoDefinitivo(estado, aEjecutar, preparado, hoy);
+    }
+
+    // R-16 (opción 1): los rechazos con registro pendiente viajan en esta misma escritura, si la copia completa
+    // sigue siendo válida; si no, se guarda solo la operación y los pendientes siguen en memoria.
+    const incorporados = pendientesParaIncorporar(estado);
+    let candidato = preparado.nuevo;
+    if (incorporados.length > 0) {
+      const conPendientes: PersistenciaV2 = {
+        ...preparado.nuevo,
+        antecedentesRechazados: [...preparado.nuevo.antecedentesRechazados, ...incorporados.map((o) => o.antecedente)],
+      };
+      if (validarV2(conPendientes, hoy).ok) candidato = conPendientes;
+    }
 
     // 11. Una sola escritura
     let escritura;
     try {
-      escritura = adaptador.guardar(preparado.nuevo, hoy);
+      escritura = adaptador.guardar(candidato, hoy);
     } catch (e) {
       escritura = { ok: false as const, detalle: e instanceof Error ? e.message : String(e) };
     }
     if (!escritura.ok) {
-      // No es un resultado definitivo: no se recuerda y el estado confirmado no cambia.
+      // No es un resultado definitivo: el estado confirmado no cambia y los pendientes siguen pendientes.
+      // R-8: un registro de contacto conserva su comando y su día de referencia (también tras fallos seguidos).
+      if (aEjecutar.tipo === "registrar-contacto" && !previo) reintentosContacto.set(id, { comando: aEjecutar, hoyReferencia: hoy });
       return { estado: "fallo-persistencia", comandoId: id, detalle: escritura.detalle };
     }
 
     // 12. Confirmación, solo después de guardar correctamente
-    confirmado = congelar(preparado.nuevo);
+    reintentosContacto.delete(id);
+    confirmado = congelar(candidato);
+    if (candidato !== preparado.nuevo) marcarRegistrados(incorporados.map((o) => o.id));
     for (const fn of suscriptores) fn(confirmado);
     return { estado: "aplicado", aplicado: preparado.aplicado, repetido: false };
   }
@@ -392,5 +482,6 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
       suscriptores.add(fn);
       return () => suscriptores.delete(fn);
     },
+    rechazosPendientes: () => [...sesion.values()].filter((e) => e.pendiente).length,
   };
 }

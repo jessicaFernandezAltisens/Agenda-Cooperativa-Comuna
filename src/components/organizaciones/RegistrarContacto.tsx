@@ -4,6 +4,7 @@ import { useAgenda } from "@/estado/AgendaProvider";
 import { useHoy } from "@/estado/calendario";
 import { useOperacion } from "@/estado/useOperacion";
 import { usePerfilActivo } from "@/lib/perfilActivo";
+import type { Fecha } from "@/types/comun";
 import type { Organizacion } from "@/types/organizacion";
 import type { PersistenciaV2 } from "@/types/persistencia";
 
@@ -22,7 +23,8 @@ export function RegistrarContacto({
 }: {
   organizacion: Organizacion;
   datos: Readonly<PersistenciaV2>;
-  onRegistrado: () => void;
+  /** Recibe la fecha de contacto confirmada (R-8: la del intento original si se confirmó al día siguiente). */
+  onRegistrado: (fecha: Fecha) => void;
   /** Nombre accesible del botón (en listas incluye la organización). */
   etiqueta?: string;
 }) {
@@ -43,7 +45,7 @@ export function RegistrarContacto({
   }, [st]);
 
   const tratar = (r: ReturnType<typeof operacion.enviar>) => {
-    if (r?.estado === "aplicado") onRegistrado();
+    if (r?.estado === "aplicado") onRegistrado((r.aplicado.comando.datos as { fecha: Fecha }).fecha);
   };
 
   // Fase 3.9 (R-20, prevención SOLO de interfaz; el motor no cambia): si el último contacto ya es hoy en Montevideo

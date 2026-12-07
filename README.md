@@ -4,7 +4,7 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 3 integrada definitivamente en `main` (Fases 3.10 y 3.10.1).** La demostración local es funcional de punta a punta para los tres perfiles. En la Fase 4, que está en curso y aún no se ha integrado en `main`, la Fase 4.1 ya corrige las escrituras ante conflictos de versión. Siguen pendientes de la Fase 4 la migración v1 → v2, la restauración de copias, R-8 y R-16; también la Fase 5 (exportación CSV/JSON y conciliación) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 23; criterios oficiales en `docs/criterios-de-aceptacion.md`.
+**Estado: Fase 3 integrada definitivamente en `main` (Fases 3.10 y 3.10.1).** La demostración local es funcional de punta a punta para los tres perfiles. En la Fase 4, que está en curso y aún no se ha integrado en `main`, la Fase 4.1 ya corrige las escrituras ante conflictos de versión y la Fase 4.2 resuelve R-8 dentro de la sesión y mitiga parcialmente R-16. Siguen pendientes de la Fase 4 la migración v1 → v2 y la restauración de copias; también la Fase 5 (exportación CSV/JSON y conciliación) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 24; criterios oficiales en `docs/criterios-de-aceptacion.md`.
 
 ## Estado de la Fase 3
 
@@ -26,7 +26,7 @@ CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
 **Matriz de aceptación (16 criterios oficiales).** Verificados: CA-01 a CA-09, CA-13 y CA-15. Parcialmente verificados: CA-10 y CA-12. CA-11 tenía un incumplimiento conocido: un conflicto de revisión dejaba una escritura técnica. **Está corregido en la Fase 4.1** (cero escrituras; `docs/modelo-de-datos.md`, sección 23), pendiente de la integración definitiva de la Fase 4 en `main`. Pendientes: CA-14 y CA-16. **El encargo de Kodarvia no está completado.**
 
-**Riesgos abiertos.** R-8 (reintento de contacto después de medianoche, Fase 4), R-16 (fallo al persistir un rechazo técnico, Fase 4). Las escrituras técnicas ante conflictos de revisión están corregidas en la Fase 4.1, pendiente de integración. R-20 y R-22 están resueltos solo en la interfaz, no en el motor.
+**Riesgos abiertos.** Las escrituras técnicas ante conflictos de revisión están corregidas en la Fase 4.1, y R-8 (reintento de contacto después de medianoche) está resuelto dentro de la sesión en la Fase 4.2; ambas, pendientes de integración. R-16 (fallo al persistir un rechazo técnico) está **mitigado parcialmente**: los rechazos pendientes se guardan con la siguiente operación que se guarde bien, y hay un aviso al salir de la página. Si se pierde la memoria de la sesión sin ningún guardado correcto, ese rechazo no se puede recuperar (riesgo residual R-16e). Tras recargar, un conflicto no guardado se vuelve a evaluar (limitación documentada de CV16). R-20 y R-22 están resueltos solo en la interfaz, no en el motor.
 
 **Limitaciones de la demostración local.** Sin autenticación real: la clave es pública y el perfil se elige libremente (R-18). Una sola sesión de edición: varias pestañas pueden sobrescribirse (R-4). La base histórica de la semilla es sintética y los datos iniciales no tienen evento de alta (R-14). El motivo de una decisión comercial es opcional, conforme al modelo (R-21). Los datos viven solo en este navegador.
 
@@ -127,6 +127,7 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     │   ├── layout/Encabezado.tsx       # perfil activo y «Cerrar sesión»
     │   ├── layout/ListaSinContacto.tsx   # único uso del rojo ladrillo
     │   ├── layout/EstadoArranque.tsx     # carga y estados de error de arranque
+    │   ├── layout/AvisoRechazosPendientes.tsx # aviso de salida con rechazos sin registrar (Fase 4.2)
     │   ├── layout/Pizarron.tsx
     │   └── ui/EtiquetaEtapa.tsx
     └── pages/Acceso.tsx · Inicio.tsx

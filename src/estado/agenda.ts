@@ -43,6 +43,13 @@ export interface Agenda {
   suscribir(fn: () => void): () => void;
   /** Cantidad de suscriptores activos (para comprobar la liberación de suscripciones). */
   suscriptores(): number;
+  /**
+   * Fase 4.2 (R-16-3): rechazos definitivos cuyo registro técnico sigue pendiente en la memoria del motor.
+   * El motor vive mientras dure la página: cerrar sesión o cambiar de perfil NO los pierde; cerrar o recargar, sí.
+   */
+  rechazosPendientes(): number;
+  /** Se notifica cuando cambia `rechazosPendientes()` (sin escrituras: solo lee la memoria del motor). */
+  suscribirPendientes(fn: () => void): () => void;
 }
 
 export interface OpcionesAgenda {
@@ -58,6 +65,14 @@ export function crearAgenda(opciones: OpcionesAgenda = {}): Agenda {
   let motor: Motor | null = null;
   let iniciada = false;
   const oyentes = new Set<() => void>();
+  const oyentesPendientes = new Set<() => void>();
+  let pendientes = 0;
+  const revisarPendientes = () => {
+    const n = motor?.rechazosPendientes() ?? 0;
+    if (n === pendientes) return;
+    pendientes = n;
+    for (const fn of [...oyentesPendientes]) fn();
+  };
 
   const cambiar = (nueva: FaseAgenda) => {
     fase = nueva;
@@ -93,10 +108,12 @@ export function crearAgenda(opciones: OpcionesAgenda = {}): Agenda {
       if (!iniciada || fase.fase === "lista") return;
       cargar();
     },
-    ejecutar: (comando) =>
-      motor
-        ? motor.ejecutar(comando)
-        : { estado: "no-disponible", detalle: "La agenda no está disponible: no se guardó ningún cambio." },
+    ejecutar: (comando) => {
+      if (!motor) return { estado: "no-disponible", detalle: "La agenda no está disponible: no se guardó ningún cambio." };
+      const r = motor.ejecutar(comando);
+      revisarPendientes();
+      return r;
+    },
     hoy: () => hoyDe(reloj),
     instante: () => instanteDe(reloj),
     suscribir: (fn) => {
@@ -106,6 +123,13 @@ export function crearAgenda(opciones: OpcionesAgenda = {}): Agenda {
       };
     },
     suscriptores: () => oyentes.size,
+    rechazosPendientes: () => pendientes,
+    suscribirPendientes: (fn) => {
+      oyentesPendientes.add(fn);
+      return () => {
+        oyentesPendientes.delete(fn);
+      };
+    },
   };
 }
 

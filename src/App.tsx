@@ -1,3 +1,4 @@
+import { AvisoRechazosPendientes } from "@/components/layout/AvisoRechazosPendientes";
 import { AgendaProvider } from "@/estado/AgendaProvider";
 import type { Agenda } from "@/estado/agenda";
 import { SesionProvider, useSesion } from "@/lib/perfilActivo";
@@ -8,6 +9,8 @@ import { Inicio } from "@/pages/Inicio";
 export default function App({ agenda }: { agenda?: Agenda } = {}) {
   return (
     <AgendaProvider agenda={agenda}>
+      {/* Fase 4.2 (R-16-3): fuera de la sesión, para que cerrar sesión no oculte ni pierda los pendientes. */}
+      <AvisoRechazosPendientes />
       <SesionProvider>
         <Puerta />
       </SesionProvider>
