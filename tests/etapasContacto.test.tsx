@@ -232,7 +232,7 @@ describe("Fase 3.4 · Cambio de etapa", () => {
     const destinos = [...c.querySelectorAll<HTMLInputElement>('input[name="destino-etapa"]')].map((i) => i.value);
     expect(destinos).toEqual(["consulta", "propuesta-enviada", "trabajo-en-curso", "en-pausa"]);
     expect(c.querySelector("#destino-finalizado")).toBeNull();
-    expect(c.querySelector("[data-aviso-cierre]")?.textContent).toContain("Para finalizar esta organización necesitás una revisión");
+    expect(c.querySelector("[data-aviso-cierre]")?.textContent).toContain("Para finalizar esta organización tenés que solicitar un cierre. Un Revisor deberá aprobarlo.");
     expect(ejecutar).not.toHaveBeenCalled();
     const r = directo(agenda, {
       id: "cmd_ec7",

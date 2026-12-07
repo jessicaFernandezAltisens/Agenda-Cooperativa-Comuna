@@ -138,7 +138,7 @@ export function CambiarEtapa({
         ))}
       </fieldset>
       <p className="rounded-md border-2 border-carbon bg-carbon-claro px-3 py-2 text-sm" data-aviso-cierre>
-        Para finalizar esta organización necesitás una revisión: una solicitud de cierre que aprueba un Revisor.
+        Para finalizar esta organización tenés que solicitar un cierre. Un Revisor deberá aprobarlo.
         {base.etapa === "finalizado" && " Si la sacás de Finalizado, volver exige otro cierre aprobado."}
         {onSolicitarCierre && base.etapa !== "finalizado" && (
           <button type="button" onClick={onSolicitarCierre} className="boton-secundario mt-2 block">

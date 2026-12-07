@@ -842,7 +842,7 @@ Riesgos: R-20 y R-22 resueltos en la interfaz (el motor no cambia). Sin cambios 
 | Ascendencia | `main` es antecesor de la rama aprobada: integración posible por avance rápido |
 | Cadena de commits | Lineal, 9 commits (3.1 `bee5f5b`, 3.2 `360f8ae`, 3.3 `3593752`, 3.4 `3d76cf7`, 3.5 `770e166`, 3.6 `d0dbb92`, 3.7 `6cc6efc`, 3.8 `a09fae5`, 3.9 `2a50d86`) y sin commits de fusión |
 | Diff respecto a `main` | 70 archivos. Sin cambios en `src/motor`, `src/semilla`, `src/types` ni `.github`. `validacion.ts` solo exporta dos comprobaciones existentes (Fases 3.3 y 3.5), sin reglas nuevas. `package.json` añade solo `jsdom` (pruebas, Fase 3.1). `vitest.config.ts` incluye `.tsx`. `config/perfiles.ts` solo cambia los textos de interfaz. Ninguna prueba de las Fases 1 y 2 se ha modificado |
-| Ramas | Las 20 ramas de fase y `main` siguen en el remoto |
+| Ramas | Antes del cierre había 20 ramas en el remoto: `main` y 19 ramas de fase anteriores, que se conservan con sus SHA. El cierre añade la rama `fase-3.10-integracion-cierre`, con lo que hay 21 en total |
 
 ### 22.2 Validación técnica (clon limpio de `2a50d86`)
 

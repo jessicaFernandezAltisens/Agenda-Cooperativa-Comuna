@@ -383,7 +383,7 @@ describe("Fase 3.6 · Cierres y ajustes", () => {
     const { c, agenda, ejecutar } = abrirApp();
     abrirFicha(c, org(6));
     clic(boton(c, "Cambiar etapa"));
-    expect(texto(c.querySelector("[data-aviso-cierre]"))).toContain("Para finalizar esta organización necesitás una revisión");
+    expect(texto(c.querySelector("[data-aviso-cierre]"))).toContain("Para finalizar esta organización tenés que solicitar un cierre. Un Revisor deberá aprobarlo.");
     clic(boton(c.querySelector("[data-aviso-cierre]")!, "Solicitar cierre"));
     expect(c.querySelector('[data-panel="cambiar-etapa"]')).toBeNull();
     expect(document.activeElement?.textContent).toBe("Solicitar cierre");
