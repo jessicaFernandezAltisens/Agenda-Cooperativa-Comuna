@@ -82,6 +82,7 @@ export function PropuestasOrganizacion({ organizacion, datos }: { organizacion: 
           <button
             ref={botonNueva}
             type="button"
+            data-retorno="nueva-propuesta"
             onClick={() => {
               setAbierto({ tipo: "nueva-propuesta" });
               setAviso(null);
@@ -179,7 +180,7 @@ function Propuesta({
           <RegistrarDecision propuesta={p} organizacion={organizacion} datos={datos} onRegistrada={exito} onCancelar={cancelar} />
         ) : (
           acciones.decision && (
-            <button type="button" onClick={() => setAbierto({ tipo: "decision", id: p.id })} className="boton-primario self-start">
+            <button type="button" data-retorno={`decision-${p.id}`} onClick={() => setAbierto({ tipo: "decision", id: p.id })} className="boton-primario self-start">
               Registrar decisión
             </button>
           )
@@ -188,7 +189,7 @@ function Propuesta({
           <FormularioImporte modo={{ tipo: "revision", propuesta: p }} datos={datos} onGuardada={exito} onCancelar={cancelar} />
         ) : (
           acciones.revision && (
-            <button type="button" onClick={() => setAbierto({ tipo: "nueva-revision", id: p.id })} className="boton-primario self-start">
+            <button type="button" data-retorno={`revision-${p.id}`} onClick={() => setAbierto({ tipo: "nueva-revision", id: p.id })} className="boton-primario self-start">
               Nueva revisión
             </button>
           )

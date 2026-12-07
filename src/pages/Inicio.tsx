@@ -39,7 +39,7 @@ const avisoClase =
  * versión que estaba visible al abrirlo.
  */
 type Vista =
-  | { readonly tipo: "pizarron"; readonly creada?: OrganizacionId; readonly enfocar?: OrganizacionId }
+  | { readonly tipo: "pizarron"; readonly creada?: OrganizacionId; readonly enfocar?: OrganizacionId; readonly enfocarNueva?: boolean }
   /** `desde`: a dónde vuelve la ficha (Fase 3.7: las archivadas vuelven a su vista). */
   | { readonly tipo: "ficha"; readonly id: OrganizacionId; readonly aviso?: string; readonly desde?: "pizarron" | "archivadas" }
   | { readonly tipo: "archivadas"; readonly enfocar?: OrganizacionId }
@@ -104,7 +104,7 @@ function Panel({ estado }: { estado: Readonly<PersistenciaV2> }) {
       <FormularioOrganizacion
         estado={estado}
         hoy={hoy}
-        onCancelar={() => setVista({ tipo: "pizarron" })}
+        onCancelar={() => setVista({ tipo: "pizarron", enfocarNueva: true })}
         onGuardada={(id) => setVista({ tipo: "pizarron", enfocar: id, creada: id })}
       />
     );
@@ -196,6 +196,7 @@ function Pizarra({
 
   // Al volver al pizarrón, el foco regresa a la tarjeta de la organización (si sigue visible).
   useEffect(() => {
+    if (vista.enfocarNueva) contenedor.current?.querySelector<HTMLButtonElement>("[data-nueva-organizacion]")?.focus();
     if (!vista.enfocar) return;
     const boton = contenedor.current?.querySelector<HTMLButtonElement>(`[aria-label="Etapas de la relación"] [data-abrir-org="${vista.enfocar}"]`);
     (boton ?? document.getElementById("pizarron"))?.focus();
@@ -205,7 +206,7 @@ function Pizarra({
     <div ref={contenedor}>
       {puedeEjecutar(perfil, "crear-organizacion") && (
         <div className="mb-6 flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => setVista({ tipo: "nueva" })} className="boton-primario">
+          <button type="button" data-nueva-organizacion onClick={() => setVista({ tipo: "nueva" })} className="boton-primario">
             <span aria-hidden="true">+</span>
             Nueva organización
           </button>

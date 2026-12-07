@@ -91,3 +91,37 @@ export const aprobacionDisponible = (s: Solicitud, estado: Readonly<Persistencia
   activa(organizacionPorId(estado, s.partida.entidad.id));
 
 export type CampoCorregible = CampoEditableOrganizacion;
+
+// ── R-22 (Fase 3.9): solicitudes pendientes equivalentes ────────────────────
+/** Normalización de los valores pedidos conforme al modelo: textos sin espacios en los extremos, localidad vacía → null. */
+function normalizarCambios(cambios: Solicitud["cambios"]): unknown {
+  if (cambios.tipo === "paso-a-finalizado") return { tipo: "paso-a-finalizado" };
+  const campos: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(cambios.campos).sort(([a], [b]) => a.localeCompare(b))) {
+    const t = typeof v === "string" ? v.trim() : v;
+    campos[k] = k === "localidad" && t === "" ? null : t;
+  }
+  return { tipo: "correccion", campos };
+}
+
+/**
+ * ¿Ya hay una solicitud PENDIENTE con el mismo efecto? Misma organización, mismo tipo, misma versión de partida y
+ * mismos campos y valores (normalizados). El motivo no cuenta: cambiar solo su redacción no crea otra solicitud.
+ * Prevención SOLO de interfaz (el motor las admite); no sustituye la idempotencia del motor por id de comando.
+ * Las rechazadas, las aprobadas y las de otra versión de partida no bloquean.
+ */
+export function solicitudPendienteEquivalente(
+  estado: Readonly<PersistenciaV2>,
+  organizacionId: OrganizacionId,
+  versionPartida: number,
+  cambios: Solicitud["cambios"],
+): Solicitud | undefined {
+  const objetivo = JSON.stringify(normalizarCambios(cambios));
+  return estado.solicitudes.find(
+    (s) =>
+      s.decision.estado === "pendiente" &&
+      s.partida.entidad.id === organizacionId &&
+      s.partida.versionPartida === versionPartida &&
+      JSON.stringify(normalizarCambios(s.cambios)) === objetivo,
+  );
+}

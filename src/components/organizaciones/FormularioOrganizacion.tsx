@@ -174,7 +174,7 @@ export function FormularioOrganizacion({ estado, hoy, base: baseInicial, onCance
               <p className="text-sm">
                 {conflicto.archivadaEn !== null
                   ? "Ahora está archivada: ya no se puede editar."
-                  : "Ahora está en Finalizado: corregir sus datos requiere una revisión."}
+                  : "Ahora está en Finalizado: corregir sus datos requiere una solicitud de ajuste que apruebe un Revisor."}
               </p>
             ) : (
               <>

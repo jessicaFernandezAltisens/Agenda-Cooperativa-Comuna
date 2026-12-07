@@ -189,7 +189,7 @@ export function mensajeRechazo(
     return "La organización está archivada: ya no se puede modificar.";
   }
   if (r.detalle === RECHAZO_FINALIZADA) {
-    return "La organización está en Finalizado: corregir sus datos requiere una revisión.";
+    return "La organización está en Finalizado: corregir sus datos requiere una solicitud de ajuste que apruebe un Revisor.";
   }
   if (estado && nombre !== undefined && r.detalle.startsWith("Ya existe una organización con ese nombre")) {
     const otra = nombreEnUso(estado, nombre, excluir);

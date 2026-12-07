@@ -168,7 +168,7 @@ export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolve
           {puedeEditar &&
             (o.etapa === "finalizado" ? (
               <div className="flex flex-col gap-2 rounded-md border-2 border-carbon bg-carbon-claro px-3 py-2 text-sm" data-aviso-finalizado>
-                <p>Está en Finalizado: corregir sus datos requiere una revisión, así que no se edita directamente.</p>
+                <p>Está en Finalizado: corregir sus datos requiere una solicitud de ajuste que apruebe un Revisor, así que no se edita directamente.</p>
                 {puedeEjecutar(perfil, "crear-solicitud") && (
                   <button type="button" onClick={() => setPanelSolicitud("correccion")} className="boton-secundario self-start">
                     Solicitar ajuste

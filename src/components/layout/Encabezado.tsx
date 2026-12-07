@@ -8,7 +8,8 @@ export function Encabezado() {
     <header className="sobre-oliva border-b-4 border-carbon bg-oliva text-blanco">
       <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-6">
         <div className="flex min-w-0 flex-col gap-1">
-          <p className="font-titulo text-sm font-medium uppercase tracking-widest text-mostaza">Cooperativa Comuna</p>
+          {/* Fase 3.9: dorado claro (mismo tono) para alcanzar el contraste AA sobre el oliva; el dorado pleno daba 3,7:1. */}
+          <p className="font-titulo text-sm font-medium uppercase tracking-widest text-mostaza-claro">Cooperativa Comuna</p>
           <h1 className="text-3xl font-bold sm:text-4xl">
             Agenda{" "}
             <span className="underline decoration-mostaza decoration-4 underline-offset-4">Comuna</span>

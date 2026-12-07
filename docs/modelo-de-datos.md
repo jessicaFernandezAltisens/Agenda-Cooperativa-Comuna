@@ -480,7 +480,11 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 3.7 · Buscador, filtros, panel y archivadas (`tests/panelFiltros.test.tsx`, jsdom, motor integrado, `setInterval` simulado): BF1–BF34 | 34 |
 | **Subtotal hasta la Fase 3.7** | **492** |
 | Fase 3.8 · Historial de movimientos (`tests/historialUi.test.tsx`, jsdom, motor integrado, reloj inyectable): HM1–HM32 y casos HM33A–HM33G | 39 |
-| **Total** | **531**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 3.8** | **531** |
+| Fase 3.9 · Auditoría funcional y accesibilidad, R-20 y R-22 (`tests/auditoria.test.tsx`, jsdom, motor integrado, reloj móvil, `setInterval` simulado): AU1–AU25 y AU2b | 26 |
+| **Total** | **557**, sin fallos esperados, omitidas ni pendientes |
+
+Fase 3.9: se adaptó una comprobación anterior. OU12 buscaba el texto «requiere una revisión» en el aviso de Finalizado; el texto se desambiguó (podía confundirse con una revisión comercial) y ahora dice «requiere una solicitud de ajuste que apruebe un Revisor»; OU12 comprueba lo mismo con el texto nuevo. Pruebas de control: 15 regresiones introducidas a propósito (sin «Contacto registrado hoy», sin el guardián del clic, «ya hoy» que tapa el reintento, sin control de duplicado al continuar o al confirmar, reintentos bloqueados, sin normalizar espacios, partida ignorada, rechazadas contadas como pendientes, comparación que nunca coincide, sin retorno del foco, sin Escape en propuestas, sin foco tras cancelar el alta, jerarquía de títulos del panel del Revisor, texto ambiguo de Finalizado); todas hicieron fallar al menos una prueba. El guardián del clic no se detectaba al principio (el botón desactivado no tiene acción) y se añadió AU2b, que cubre el único caso en que actúa: pasada la medianoche, antes del siguiente aviso del calendario.
 
 Fase 3.8: se adaptó una comprobación anterior. BF19 enumeraba los botones permitidos en la ficha archivada; ahora admite también «Historial de movimientos», que es navegación de solo lectura. Pruebas de control: 16 regresiones introducidas a propósito (día en UTC, límites exclusivos, intervalo sin validar, desempate invertido, organización sin sus propuestas ni solicitudes, rechazados sin filtrar, rechazados contados como movimientos, cierre clasificado como corrección, motivo del evento tomado de la decisión, «sin antecedente» mostrado como 0, efecto sobre cantidades ausente, eventos del mismo comando ocultos, revisión global confundida con la versión, archivadas fuera del selector, acceso contextual sin preselección, vuelta a la ficha rota); todas hicieron fallar al menos una de HM1–HM33G. Una primera versión de una mutación tenía un error de sintaxis y se sustituyó por otra válida.
 
@@ -548,9 +552,9 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-15 | **Nuevo (Fase 2.7).** El briefing pide historial por registro **y período**; solo existía `historialDeRegistro` | — | **Resuelto (Fase 3.8)** | Consulta central `consultarHistorial` (organización, tipo de registro y período en días de Montevideo, inclusivos) y vista «Historial de movimientos» de solo lectura; los datos iniciales sin evento (R-14) se muestran como «Sin antecedente disponible» | — | Historial |
 | R-16 | Si el registro técnico de un rechazo falla y se recarga antes de reenviarlo, el comando se vuelve a evaluar (no había resultado permanente) | Bajo: solo con un fallo del almacenamiento | **Abierto**, no cerrado definitivamente | El rechazo se devuelve con `registroPendiente` y la interfaz conserva el id y el borrador para reenviarlo | **Fase 4** (recuperación) | CA-10 (caso límite) |
 | R-17 | **Nuevo (Fase 3.1).** «Hoy» se calculaba al renderizar: con la página abierta después de medianoche (Montevideo), los días sin contacto no se actualizaban hasta el siguiente cambio confirmado o recarga | — | **Resuelto (Fase 3.4)** | `CalendarioProvider` (sección 16): un único temporizador por minuto más comprobación al recuperar el foco, al volver a una pestaña oculta y en `pageshow`; usa `agenda.hoy()` (America/Montevideo, reloj inyectable). No escribe ni genera eventos | — | «Sin contacto» |
-| R-22 | **Nuevo (Fase 3.6).** Se pueden crear varias solicitudes pendientes iguales sobre la misma organización (por ejemplo, dos cierres) | Bajo: ruido; aprobar la segunda la rechaza el motor por conflicto o porque ya está en Finalizado | Abierto, aceptado por el modelo | La interfaz lista las pendientes en la ficha y en «Solicitudes por revisar» | Pendiente de decisión | Solicitudes |
+| R-22 | **Nuevo (Fase 3.6).** Se pueden crear varias solicitudes pendientes iguales sobre la misma organización (por ejemplo, dos cierres) | Bajo: ruido; aprobar la segunda la rechaza el motor por conflicto o porque ya está en Finalizado | **Resuelto en la interfaz (Fase 3.9)**; el motor las sigue admitiendo | Antes de enviar (y otra vez al confirmar) la interfaz busca una pendiente con la misma organización, el mismo tipo, la misma versión de partida y los mismos campos y valores normalizados (el motivo no cuenta): avisa, deja consultar la existente, conserva el borrador y no envía nada. No sustituye la idempotencia del motor por id de comando (sección 21) | — | Solicitudes |
 | R-21 | **Nuevo (Fase 3.5).** El motivo de la decisión comercial es opcional (A-21), también en los rechazos: puede quedar un rechazo sin motivo | Bajo | Aceptado por el modelo | La interfaz lo pide como «Motivo (opcional)» y lo muestra «Sin motivo» | Solo si se decide hacerlo obligatorio (cambio de modelo) | Decisión comercial |
-| R-20 | **Nuevo (Fase 3.4).** «Registrar contacto» sobre una organización ya contactada hoy genera un evento sin cambio de fecha | Bajo: ruido en el historial | Abierto, aceptado por el modelo (no se cambió la regla) | Si se quiere evitar, decidir si la interfaz lo oculta o avisa cuando la fecha ya es hoy | Pendiente de decisión | Registrar contacto |
+| R-20 | **Nuevo (Fase 3.4).** «Registrar contacto» sobre una organización ya contactada hoy genera un evento sin cambio de fecha | Bajo: ruido en el historial | **Resuelto en la interfaz (Fase 3.9)**; la regla del motor no cambia | Si el último contacto es hoy (Montevideo) la acción se muestra desactivada como «Contacto registrado hoy», sin comando ni evento; se reactiva al cambiar el día y nunca tapa un reintento pendiente (sección 21) | — | Registrar contacto |
 | R-19 | **Nuevo (Fase 3.3).** Las organizaciones archivadas no tenían vía de consulta en la interfaz | — | **Resuelto (Fase 3.7)** | Vista «Organizaciones archivadas» para los tres perfiles, con búsqueda, filtros, fecha de archivo y ficha de solo consulta; también se abre desde «Solicitudes por revisar». Sin cambios en el motor ni en el modelo | — | Archivo |
 | R-18 | **Nuevo (Fase 3.2).** La clave de la demo está en el código del cliente (`config/acceso.ts`) y se puede leer en el navegador; el perfil se elige libremente | Aceptado por diseño: es una demostración | Documentado | Aviso visible en la entrada y en el encabezado; los permisos siguen en el motor; sin credenciales ni datos personales reales | Solo si se pide acceso real (fuera del alcance) | Acceso |
 
@@ -759,3 +763,68 @@ Riesgos: R-19 resuelto. Sin cambios en R-8, R-16, R-20 ni R-22.
 **Semilla y R-14.** Se comprueban los antecedentes: 6 comandos, 5 aplicados con revisiones 1 a 5, 1 rechazado sin evento y 6 eventos con referencias válidas. Los registros iniciales (revisión 0) no tienen evento de creación: el historial lo indica como «Sin antecedente disponible» del alta, sin fechas inventadas. Lo mismo ocurrirá con una futura copia migrada desde v1 (comprobado con una copia v2 sin eventos de creación; la migración no se implementa).
 
 Riesgos: R-15 resuelto. Sin cambios en R-8, R-16, R-20 ni R-22.
+
+## 21. Auditoría funcional y de accesibilidad (Fase 3.9)
+
+**Alcance (briefing de la Fase 3.9):** auditoría de todos los flujos, de permisos, de accesibilidad (WCAG 2.2 AA), visual a 360 px y en escritorio, de textos y de persistencia; R-20 y R-22 resueltas solo en la interfaz; matriz de aceptación de los 16 criterios oficiales (`docs/criterios-de-aceptacion.md`). Sin cambios en el modelo, en las reglas del motor ni en la semilla; sin módulos nuevos, exportaciones, migración, restauración ni conciliación.
+
+### 21.1 R-20 · «Contacto registrado hoy» (prevención de interfaz)
+
+| Archivo | Cambio |
+|---|---|
+| `components/organizaciones/RegistrarContacto.tsx` | Si la organización no está archivada y `fechaUltimoContacto` es el «hoy» de Montevideo (`useHoy`, R-17), la acción se muestra desactivada como «✓ Contacto registrado hoy» (`disabled` y `aria-disabled`), sin manejador. El clic tiene además un guardián con `agenda.hoy()` por si la pantalla aún no se enteró del cambio de día (AU2b). Un reintento pendiente tiene prioridad: «Probá de nuevo» nunca queda oculto |
+
+No se envía ningún comando ni se crea ningún evento. Al cambiar el día (temporizador, foco o `pageshow`) la acción se reactiva sola. **Es una prevención de la interfaz:** el motor sigue admitiendo el registro con la fecha de hoy si se le invoca directamente (AU2); la regla aprobada no cambia. R-8 (reintento después de medianoche) sigue abierto.
+
+### 21.2 R-22 · Solicitud pendiente equivalente (prevención de interfaz)
+
+| Archivo | Cambio |
+|---|---|
+| `estado/solicitudes.ts` | `solicitudPendienteEquivalente(estado, organización, versiónPartida, cambios)`: busca una solicitud **pendiente** con la misma organización, el mismo tipo, la misma versión de partida y los mismos campos y valores normalizados (orden de claves, espacios recortados, `localidad: ""` = `null`). El motivo no cuenta |
+| `components/solicitudes/SolicitarCambio.tsx` | Se comprueba al pulsar «Continuar» y otra vez al confirmar (otra pestaña pudo crearla entretanto). Si existe: aviso `role="alert"` enfocado («Ya hay una solicitud pendiente con este mismo pedido (id). No enviamos otra; tu borrador sigue acá.»), botón «Ver la solicitud pendiente», borrador intacto, ningún comando y ninguna escritura. El reintento del MISMO comando tras un fallo de guardado no se comprueba: nunca se bloquea |
+| `components/solicitudes/SolicitudesOrganizacion.tsx` | «Ver la solicitud pendiente» enfoca la tarjeta de la solicitud existente |
+
+Se permiten: solicitudes con otros campos o valores, una nueva tras un rechazo y la misma sobre otra versión de partida. **No sustituye la idempotencia del motor**, que sigue siendo por identificador de comando (R-3); invocado directamente, el motor admite dos solicitudes equivalentes (AU14).
+
+### 21.3 Resultados de la auditoría
+
+| Auditoría | Método | Resultado | Defectos corregidos |
+|---|---|---|---|
+| Funcional | Recorridos por la interfaz de los tres perfiles (AU15–AU17, AU25) y las 531 pruebas anteriores | Sin defectos funcionales nuevos | — |
+| Permisos | Botones visibles por perfil (AU16, AU17) y matriz del motor (PM1–PM3, CI-6, AC17, BF19) | Revisor y Auditor sin acciones ajenas; el motor las rechaza igual | — |
+| Accesibilidad automática | axe-core 4 (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`, `best-practice`) en Chromium real, 15 estados × 2 anchos (acceso, acceso con error, panel, panel sin resultados, alta con errores, ficha, cambiar etapa, nueva propuesta, solicitar corrección, confirmar archivo, historial desde la ficha, historial general con detalle, archivadas vacía, resumen de una decisión comercial y revisar solicitud) | **0 incumplimientos** tras las correcciones | Contraste de «Cooperativa Comuna» en el encabezado (3,71:1 → `mostaza-claro`); orden de títulos en «Solicitudes por revisar» (h4 → h3) |
+| Teclado | Recorrido con Tab, flechas, Enter y Escape en Chromium real (desktop y 360 px) | 22 paradas con foco visible, sin trampas; confirmación de archivo, cambiar etapa, «Ver detalle» (`aria-expanded`) y vuelta a la tarjeta correctos | Escape no cerraba «Nueva propuesta» ni «Nueva revisión comercial» |
+| Retorno del foco | Cancelar y Escape en cada panel | Siempre vuelve al botón que lo abrió | Antes quedaba en el cuerpo de la página en: cancelar el alta, solicitar corrección, solicitar cierre, revisar solicitud (ficha y panel) y registrar decisión. Nuevo `lib/foco.ts` (`useDevolverFoco` + `data-retorno`) |
+| Etiquetas y anuncios | AU20, AU21 | Todos los campos con etiqueta y todos los botones con nombre accesible; errores en `role="alert"`, confirmaciones en `role="status"` | — |
+| Visual y 360 px | Capturas en Chromium real a 1280 y 360 px | Sin desplazamiento horizontal en ningún estado; sin rediseño | — |
+| Textos | Revisión de los textos visibles | Se distinguen «Propuestas comerciales», «Nueva revisión comercial», «Solicitar corrección», «Ajuste», «Cierre», «Movimientos confirmados» y «Comandos rechazados» | «requiere una revisión» (Finalizado) se confundía con una revisión comercial: ahora «requiere una solicitud de ajuste que apruebe un Revisor» |
+| Persistencia | AU23, AU24 y las pruebas de recarga anteriores | Consultar no escribe; todo se conserva al recargar; una sola clave (`agenda-comuna:estado`) | — (R-8 y R-16 siguen abiertos; sin migración ni restauración) |
+
+**WCAG 2.2 AA.** No se declara la conformidad completa: axe-core cubre solo una parte de los criterios y no se ha probado con lectores de pantalla reales (NVDA, VoiceOver, TalkBack) ni con usuarios. Lo comprobado es: cero incumplimientos automáticos, navegación completa con teclado, foco visible, retorno del foco, etiquetas, anuncios y reflujo a 360 px.
+
+### 21.4 Matriz de aceptación (criterios oficiales CA-01…CA-16)
+
+Clasificación: **Verificado**, **Parcialmente verificado**, **Pendiente** o **No conforme**. Las pruebas citadas son evidencias; no sustituyen a los criterios.
+
+| CA | Criterio (resumen; texto literal en `criterios-de-aceptacion.md`) | Estado | Evidencias | Lo que falta |
+|---|---|---|---|---|
+| CA-01 | Nombre duplicado (mayúsculas y tildes) y fecha futura rechazados | **Verificado** | OU6, OU7 (interfaz, sin comandos); O4–O7, O9 (motor) | — |
+| CA-02 | Propuesta enviada > 15 días y Consulta > 30 días en «Sin contacto» | **Verificado** | D1 (límites 15/16 y 30/31), EC5, EC12 (Federación, 18 días), EC26 y BF30 (cambio de día) | — |
+| CA-03 | Finalizado y En pausa nunca en «Sin contacto» | **Verificado** | D2, EC17 | — |
+| CA-04 | «Registrar contacto» guarda hoy y saca de la lista sin formulario | **Verificado** | EC10, EC11, EC12, C1, C3, CI-1; R-20: AU1–AU4 | — |
+| CA-05 | Cambiar la etapa actualiza los contadores sin recargar | **Verificado** | EC3, OU5, BF26–BF29 | — |
+| CA-06 | Filtros de etapa y tipo combinados con el buscador, con estado vacío | **Verificado** | BF6–BF11 | — |
+| CA-07 | Archivar pide confirmación y la organización desaparece del panel | **Verificado** | OU14, OU15, OU16, BF14 | — |
+| CA-08 | Persistencia al recargar y pantallas usables a 360 px | **Verificado** | OU20, EC25, PU32, SO33, AU24; capturas y axe a 360 px en Chromium real, sin desplazamiento horizontal | Comprobado con Chromium a 360 px, no en dispositivos físicos |
+| CA-09 | Rechazada no pasa a aceptada por edición genérica; nueva revisión vinculada con la decisión histórica | **Verificado** | PU15, PU16, PU22, PC11, PC14, PC15, CI-2, HM33B | — |
+| CA-10 | Mismo id y mismos datos: un efecto y el mismo resultado; otros datos: rechazo sin escrituras | **Parcialmente verificado** | I-1, I-2, I-3, I-7b, N3, CI-5; reintentos de interfaz EC22, PU29, SO31, AU4, AU14 | R-16 (si falla el registro técnico y se recarga, el rechazo se reevalúa) y R-8 (reintento tras medianoche) siguen abiertos: **Fase 4** |
+| CA-11 | Revisión desactualizada o requisito inválido: estado confirmado intacto y condición fallida visible | **Parcialmente verificado** | Estado intacto y condición explicada: O16, I-8, N4, N5, SL19, SL21, OU13, EC24, PU31, SO21 | **Incidencia conocida (no conforme):** el briefing exige que una edición con revisión esperada anterior a la vigente produzca un conflicto explícito y **ninguna escritura**; hoy el conflicto de un comando identificable deja un antecedente técnico en `antecedentesRechazados` (D-9, opción B), que es una escritura. Corrección prevista en la **Fase 4** |
+| CA-12 | Fallo real del adaptador conserva estado y borrador; migración válida conserva ids; copia inválida no se restaura parcialmente | **Parcialmente verificado** | Fallo del adaptador: OU22, EC21, PU27, PU28, SO29, SO30, O25, I-9, CI-5; copias inválidas rechazadas enteras al cargar (`storage.test.ts`) | Migración y restauración no implementadas: **Fase 4** |
+| CA-13 | Registros confirmados conservan su historial; corrección autorizada crea un ajuste vinculado sin reescribir antecedentes | **Verificado** | SO19, SO34, SO35C, N13, PC15, PC16, HM33C, HM33D, AU22 | — |
+| CA-14 | Resúmenes y exportaciones concilian con sus fuentes y filtros; sin 0 % ni promedio 0 sin datos | **Pendiente** | Solo hay contadores (BF12, BF13); no hay exportaciones, conciliación, porcentajes ni promedios | Exportación y conciliación: **Fase 5** |
+| CA-15 | La propuesta no mueve recursos y su creador no la aprueba; Revisor y Auditor mantienen permisos al invocar el motor | **Verificado** | PC6, PU9 (sin efectos sobre otros registros), PC9, PU13, SL16, SO11 (creador ≠ decisor), PM1–PM3, CI-6, AC17, BF19 | — |
+| CA-16 | Repositorio compartido con partners@kodarvia.com, README completo y URL de vista previa | **Pendiente** | README actualizado en cada fase | Compartir el repositorio y publicar la vista previa: **entrega definitiva** |
+
+Resumen: 11 verificados (CA-01 a CA-09, CA-13 y CA-15), 3 parcialmente verificados (CA-10, CA-11 con incumplimiento conocido, CA-12) y 2 pendientes (CA-14 y CA-16). No se declaran cumplidos los requisitos de las Fases 4 y 5 ni de la entrega definitiva.
+
+Riesgos: R-20 y R-22 resueltos en la interfaz (el motor no cambia). Sin cambios en R-8 ni R-16 (Fase 4). La exigencia de cero escrituras ante conflictos de versión sigue sin cumplirse (CA-11, Fase 4).

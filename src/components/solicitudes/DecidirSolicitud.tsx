@@ -6,6 +6,7 @@ import { aprobacionDisponible, cambiosEntre, cambiosVisibles, organizacionEnVers
 import { useOperacion } from "@/estado/useOperacion";
 import { organizacionPorId } from "@/lib/consultas";
 import { formatoInstante, nombreActor } from "@/lib/formato";
+import { useDevolverFoco } from "@/lib/foco";
 import { usePerfilActivo } from "@/lib/perfilActivo";
 import type { PersistenciaV2 } from "@/types/persistencia";
 import type { Solicitud } from "@/types/solicitud";
@@ -55,6 +56,7 @@ export function DecidirSolicitud({
   const motivoFinal = motivo.trim() === "" ? null : motivo.trim();
 
   useEffect(() => titulo.current?.focus(), [paso]);
+  useDevolverFoco(`decidir-${solicitud.id}`);
   useEffect(() => {
     if (st.tipo !== "inactiva" && st.tipo !== "aplicada") aviso.current?.focus();
   }, [st]);

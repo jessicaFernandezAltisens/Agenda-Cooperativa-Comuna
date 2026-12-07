@@ -3,6 +3,7 @@ import { AvisoOperacion, esConflicto, hayQueReintentar } from "@/components/orga
 import { cambiosDePropuesta, vigente } from "@/estado/propuestas";
 import { useOperacion } from "@/estado/useOperacion";
 import { formatoImporte, leerImporte } from "@/lib/importes";
+import { useDevolverFoco } from "@/lib/foco";
 import { usePerfilActivo } from "@/lib/perfilActivo";
 import type { Organizacion } from "@/types/organizacion";
 import type { PersistenciaV2 } from "@/types/persistencia";
@@ -40,6 +41,7 @@ export function FormularioImporte({
   const idPrefijo = modo.tipo === "propuesta" ? "nueva-propuesta" : `nueva-revision-${modo.propuesta.id}`;
 
   useEffect(() => titulo.current?.focus(), []);
+  useDevolverFoco(modo.tipo === "propuesta" ? "nueva-propuesta" : `revision-${modo.propuesta.id}`);
   useEffect(() => {
     if (st.tipo !== "inactiva" && st.tipo !== "aplicada") aviso.current?.focus();
   }, [st]);
@@ -93,6 +95,9 @@ export function FormularioImporte({
   return (
     <form
       onSubmit={guardar}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onCancelar();
+      }}
       noValidate
       aria-labelledby={`${idPrefijo}-titulo`}
       data-panel={modo.tipo === "propuesta" ? "nueva-propuesta" : "nueva-revision"}

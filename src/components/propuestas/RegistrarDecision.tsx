@@ -3,6 +3,7 @@ import { AvisoOperacion, esConflicto, hayQueReintentar } from "@/components/orga
 import { cambiosDePropuesta, NOMBRE_ESTADO, vigente } from "@/estado/propuestas";
 import { useOperacion } from "@/estado/useOperacion";
 import { formatoImporte } from "@/lib/importes";
+import { useDevolverFoco } from "@/lib/foco";
 import { usePerfilActivo } from "@/lib/perfilActivo";
 import type { Organizacion } from "@/types/organizacion";
 import type { PersistenciaV2 } from "@/types/persistencia";
@@ -49,6 +50,7 @@ export function RegistrarDecision({
   const motivoFinal = motivo.trim() === "" ? null : motivo.trim();
 
   useEffect(() => titulo.current?.focus(), [paso]);
+  useDevolverFoco(`decision-${propuesta.id}`);
   useEffect(() => {
     if (st.tipo !== "inactiva" && st.tipo !== "aplicada") aviso.current?.focus();
   }, [st]);

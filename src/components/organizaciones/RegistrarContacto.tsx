@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { AvisoOperacion, esConflicto, hayQueReintentar } from "@/components/organizaciones/AvisoOperacion";
 import { useAgenda } from "@/estado/AgendaProvider";
+import { useHoy } from "@/estado/calendario";
 import { useOperacion } from "@/estado/useOperacion";
 import { usePerfilActivo } from "@/lib/perfilActivo";
 import type { Organizacion } from "@/types/organizacion";
@@ -45,7 +46,14 @@ export function RegistrarContacto({
     if (r?.estado === "aplicado") onRegistrado();
   };
 
+  // Fase 3.9 (R-20, prevención SOLO de interfaz; el motor no cambia): si el último contacto ya es hoy en Montevideo
+  // (calendario compartido), no se ofrece registrar otro; al cambiar el día, `useHoy` vuelve a renderizar y la
+  // acción se reactiva sola. Al pulsar se vuelve a mirar el reloj de la agenda: nunca sale un comando redundante.
+  const hoy = useHoy();
+  const yaHoy = organizacion.archivadaEn === null && organizacion.fechaUltimoContacto === hoy;
+
   function registrar() {
+    if (organizacion.fechaUltimoContacto === agenda.hoy()) return; // nunca un comando redundante
     tratar(
       operacion.enviar(
         "registrar-contacto",
@@ -55,6 +63,7 @@ export function RegistrarContacto({
     );
   }
 
+  // Un reintento pendiente (fallo de guardado o registro técnico) NO se bloquea: tiene prioridad sobre «ya hoy».
   const reintento = hayQueReintentar(st);
   const conflicto = esConflicto(st);
 
@@ -81,6 +90,13 @@ export function RegistrarContacto({
         >
           Revisá el estado actualizado
         </button>
+      ) : yaHoy && !reintento ? (
+        <p className="flex flex-wrap items-center gap-2 text-sm" data-contacto-hoy>
+          <button ref={boton} type="button" disabled aria-disabled="true" data-accion="registrar-contacto" className="boton-secundario cursor-not-allowed opacity-70">
+            <span aria-hidden="true">✓</span>
+            Contacto registrado hoy
+          </button>
+        </p>
       ) : (
         <button
           ref={boton}

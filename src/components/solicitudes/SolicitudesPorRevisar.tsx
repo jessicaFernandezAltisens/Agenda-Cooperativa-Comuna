@@ -44,6 +44,7 @@ export function SolicitudesPorRevisar({ datos, onAbrir }: { datos: Readonly<Pers
               key={s.id}
               solicitud={s}
               datos={datos}
+              nivel={3}
               acciones={
                 <>
                   {abierta === s.id ? (
@@ -58,7 +59,7 @@ export function SolicitudesPorRevisar({ datos, onAbrir }: { datos: Readonly<Pers
                     />
                   ) : (
                     mostrarDecidirSolicitud(perfil, actor.id, s) && (
-                      <button type="button" onClick={() => setAbierta(s.id)} className="boton-primario self-start">
+                      <button type="button" data-retorno={`decidir-${s.id}`} onClick={() => setAbierta(s.id)} className="boton-primario self-start">
                         Revisar solicitud
                       </button>
                     )

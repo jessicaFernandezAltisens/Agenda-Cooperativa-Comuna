@@ -18,20 +18,24 @@ export function TarjetaSolicitud({
   datos,
   acciones,
   mostrarOrganizacion = true,
+  nivel = 4,
 }: {
   solicitud: Solicitud;
   datos: Readonly<PersistenciaV2>;
   acciones?: ReactNode;
   mostrarOrganizacion?: boolean;
+  /** Fase 3.9: nivel del título según la sección que la contiene (jerarquía de encabezados). */
+  nivel?: 3 | 4;
 }) {
+  const Titulo = nivel === 3 ? "h3" : "h4";
   const org = organizacionPorId(datos, s.partida.entidad.id) ?? organizacionEnVersion(datos, s.partida.entidad.id, s.partida.versionPartida);
   const tipo = tipoDeSolicitud(s, datos);
   return (
-    <li className="rounded-md border-2 border-carbon bg-blanco p-3 shadow-pizarron-sm sm:p-4" data-solicitud={s.id}>
+    <li tabIndex={-1} className="rounded-md border-2 border-carbon bg-blanco p-3 shadow-pizarron-sm sm:p-4" data-solicitud={s.id}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="min-w-0 font-titulo font-bold">
+        <Titulo className="min-w-0 font-titulo font-bold">
           <span data-tipo-solicitud>{tipo}</span> <span className="break-all font-mono text-sm font-normal">{s.id}</span>
-        </h4>
+        </Titulo>
         <EstadoRevision estado={s.decision.estado} />
       </div>
       <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2">

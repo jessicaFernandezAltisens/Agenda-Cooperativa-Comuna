@@ -325,7 +325,7 @@ describe("Fase 3.3 · Editar organización", () => {
     const { c, agenda } = abrirApp();
     abrirFicha(c, org(7));
     expect(boton(c, "Editar datos")).toBeUndefined();
-    expect(c.querySelector("[data-aviso-finalizado]")?.textContent).toContain("requiere una revisión");
+    expect(c.querySelector("[data-aviso-finalizado]")?.textContent).toContain("requiere una solicitud de ajuste que apruebe un Revisor"); // Fase 3.9: texto desambiguado
     // El motor mantiene la restricción aunque se le invoque directamente.
     let r: ReturnType<Agenda["ejecutar"]> | undefined;
     act(() => {

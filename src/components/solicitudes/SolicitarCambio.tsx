@@ -18,9 +18,10 @@ import {
   type ErroresFormulario,
   type ValoresFormulario,
 } from "@/estado/formularioOrganizacion";
-import { cambiosEntre } from "@/estado/solicitudes";
+import { cambiosEntre, solicitudPendienteEquivalente } from "@/estado/solicitudes";
 import { useOperacion } from "@/estado/useOperacion";
 import { organizacionPorId } from "@/lib/consultas";
+import { useDevolverFoco } from "@/lib/foco";
 import { usePerfilActivo } from "@/lib/perfilActivo";
 import { TIPOS_ORGANIZACION, type CampoEditableOrganizacion, type Organizacion } from "@/types/organizacion";
 import type { PersistenciaV2 } from "@/types/persistencia";
@@ -42,12 +43,15 @@ export function SolicitarCambio({
   datos,
   onEnviada,
   onCancelar,
+  onVerSolicitud,
 }: {
   modo: Modo;
   organizacion: Organizacion;
   datos: Readonly<PersistenciaV2>;
   onEnviada: (mensaje: string) => void;
   onCancelar: () => void;
+  /** Fase 3.9 (R-22): muestra la solicitud pendiente equivalente en la sección. */
+  onVerSolicitud?: (id: string) => void;
 }) {
   const hoy = useHoy();
   const { actor } = usePerfilActivo();
@@ -76,6 +80,7 @@ export function SolicitarCambio({
     el?.focus();
   }, [foco]);
   const mover = (a: string) => setFoco((f) => ({ a, n: f.n + 1 }));
+  useDevolverFoco(modo === "cierre" ? "solicitar-cierre" : "solicitar-correccion");
   useEffect(() => {
     if (st.tipo !== "inactiva" && st.tipo !== "aplicada") aviso.current?.focus();
   }, [st]);
@@ -86,6 +91,12 @@ export function SolicitarCambio({
     return Object.fromEntries(elegidos.filter((c) => c in todos).map((c) => [c, todos[c]]));
   })();
   const motivoFinal = motivo.trim();
+  const cambiosComando = (modo === "cierre" ? { tipo: "paso-a-finalizado" } : { tipo: "correccion", campos: cambios }) as Parameters<
+    typeof solicitudPendienteEquivalente
+  >[3];
+  // R-22: ¿ya hay una pendiente con el mismo efecto (sin contar la redacción del motivo)? Solo se avisa; no se envía nada.
+  const [duplicada, setDuplicada] = useState<string | null>(null);
+  const equivalente = () => solicitudPendienteEquivalente(datos, base.id, base.version, cambiosComando);
 
   function alternar(c: CampoEditableOrganizacion) {
     setElegidos((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : CAMPOS_FORMULARIO.filter((x) => x === c || prev.includes(x))));
@@ -110,11 +121,26 @@ export function SolicitarCambio({
       mover(primero);
       return;
     }
+    const igual = equivalente();
+    if (igual) {
+      setDuplicada(igual.id);
+      mover(`${prefijo}-duplicada`);
+      return; // borrador intacto, sin comando
+    }
+    setDuplicada(null);
     setPaso("confirmar");
     mover("titulo");
   }
 
   function confirmar() {
+    // Un reintento del MISMO comando (fallo de guardado) nunca se bloquea; una nueva confirmación sí se revisa.
+    const igual = reintento ? undefined : equivalente();
+    if (igual) {
+      setDuplicada(igual.id);
+      setPaso("elegir");
+      mover(`${prefijo}-duplicada`);
+      return;
+    }
     const r = reintento
       ? operacion.reintentar() // exactamente el mismo comando
       : operacion.enviar("crear-solicitud", "nuevo", {
@@ -231,6 +257,18 @@ export function SolicitarCambio({
                 />
               ),
             )}
+          {duplicada && (
+            <div id={`${prefijo}-duplicada`} tabIndex={-1} role="alert" className="flex flex-col gap-2 rounded-md border-2 border-carbon bg-cielo-claro px-3 py-2 text-sm" data-solicitud-duplicada>
+              <p className="font-semibold">
+                Ya hay una solicitud pendiente con este mismo pedido ({duplicada}). No enviamos otra; tu borrador sigue acá.
+              </p>
+              {onVerSolicitud && (
+                <button type="button" onClick={() => onVerSolicitud(duplicada)} className="boton-secundario self-start">
+                  Ver la solicitud pendiente
+                </button>
+              )}
+            </div>
+          )}
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${prefijo}-motivo`} className="font-titulo font-bold">
               Motivo de la solicitud

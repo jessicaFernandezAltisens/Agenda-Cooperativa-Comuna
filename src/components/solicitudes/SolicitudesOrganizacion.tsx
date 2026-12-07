@@ -58,18 +58,30 @@ export function SolicitudesOrganizacion({
 
       {(panel === "correccion" || panel === "cierre") && (
         <div className="mt-3">
-          <SolicitarCambio key={panel} modo={panel} organizacion={organizacion} datos={datos} onEnviada={exito} onCancelar={() => setPanel(null)} />
+          <SolicitarCambio
+            key={panel}
+            modo={panel}
+            organizacion={organizacion}
+            datos={datos}
+            onEnviada={exito}
+            onCancelar={() => setPanel(null)}
+            onVerSolicitud={(id) => {
+              const tarjeta = document.querySelector<HTMLElement>(`[data-solicitud="${id}"]`);
+              tarjeta?.scrollIntoView?.({ block: "center" });
+              tarjeta?.focus();
+            }}
+          />
         </div>
       )}
       {panel === null && (mostrarSolicitarCorreccion(perfil, organizacion) || mostrarSolicitarCierre(perfil, organizacion)) && (
         <div className="mt-3 flex flex-col gap-3 sm:flex-row">
           {mostrarSolicitarCorreccion(perfil, organizacion) && (
-            <button type="button" onClick={() => abrir("correccion")} className="boton-secundario">
+            <button type="button" data-retorno="solicitar-correccion" onClick={() => abrir("correccion")} className="boton-secundario">
               {ajuste ? "Solicitar ajuste" : "Solicitar corrección"}
             </button>
           )}
           {mostrarSolicitarCierre(perfil, organizacion) && (
-            <button type="button" onClick={() => abrir("cierre")} className="boton-secundario">
+            <button type="button" data-retorno="solicitar-cierre" onClick={() => abrir("cierre")} className="boton-secundario">
               Solicitar cierre
             </button>
           )}
@@ -94,7 +106,7 @@ export function SolicitudesOrganizacion({
                   abierta ? (
                     <DecidirSolicitud solicitud={s} datos={datos} onDecidida={exito} onCancelar={() => setPanel(null)} />
                   ) : mostrarDecidirSolicitud(perfil, actor.id, s) ? (
-                    <button type="button" onClick={() => abrir({ decidir: s.id })} className="boton-primario self-start">
+                    <button type="button" data-retorno={`decidir-${s.id}`} onClick={() => abrir({ decidir: s.id })} className="boton-primario self-start">
                       Revisar solicitud
                     </button>
                   ) : undefined
