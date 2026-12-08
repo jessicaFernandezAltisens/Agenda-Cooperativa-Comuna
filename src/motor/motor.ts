@@ -315,7 +315,16 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
   ): Rechazo | Preparado | RelojIncompatible {
     // 3. Estructura
     const estructura = validarEstructuraComando(comando, hoy);
-    if (!estructura.ok) return rechazo("datos-invalidos", estructura.detalle);
+    // R-8 + R-23: `hoyReferencia` solo es POSTERIOR a hoy en el reintento de un `registrar-contacto` que ya superó
+    // todas las comprobaciones en ese día y falló al guardar (memoria `reintentosContacto`): el reloj retrocedió.
+    // Si su fecha solo resulta «futura» por eso (la estructura es válida en el día de referencia), se sigue evaluando
+    // por completo (permisos, referencias, revisión y reglas), pero NUNCA se confirma con el reloj atrasado (paso 10).
+    const soloPorElReloj =
+      !estructura.ok &&
+      comando.tipo === "registrar-contacto" &&
+      hoyReferencia > hoy &&
+      validarEstructuraComando(comando, hoyReferencia).ok;
+    if (!estructura.ok && !soloPorElReloj) return rechazo("datos-invalidos", estructura.detalle);
 
     // 4. Permisos del perfil del actor
     const perfil = PERFIL_DE_ACTOR.get(comando.actor) as PerfilId;
@@ -421,22 +430,33 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
       comandosAplicados: [...estado.comandosAplicados, aplicado],
     } as PersistenciaV2;
 
-    // 10. Validación completa de la instantánea resultante
+    // 10. Validación completa de la instantánea resultante (siempre con la fecha REAL)
     const validacion = validarV2(nuevo, hoy);
-    if (!validacion.ok) {
-      const referencia = incompatibilidadDelReloj(estado, nuevo, hoy);
+    if (!validacion.ok || soloPorElReloj) {
+      const referencia =
+        incompatibilidadDelReloj(estado, nuevo, hoy) ?? (soloPorElReloj ? reintentoBloqueadoPorElReloj(estado, nuevo, hoyReferencia) : null);
       if (referencia !== null) {
         return {
           estado: "reloj-incompatible",
           comandoId: comando.id,
-          detalle: `La fecha del dispositivo (${hoy}) es anterior a datos ya confirmados (válidos el ${referencia}). No se modificó nada.`,
+          detalle: soloPorElReloj
+            ? `La fecha del dispositivo (${hoy}) es anterior a la del intento original (${referencia}). No se modificó nada.`
+            : `La fecha del dispositivo (${hoy}) es anterior a datos ya confirmados (válidos el ${referencia}). No se modificó nada.`,
           fechaDispositivo: hoy,
           fechaReferencia: referencia,
         };
       }
-      return rechazo("regla-incumplida", `${validacion.motivo}: ${validacion.detalle}`);
+      return rechazo("regla-incumplida", validacion.ok ? "Fecha del contacto posterior a la fecha actual." : `${validacion.motivo}: ${validacion.detalle}`);
     }
     return { nuevo, aplicado };
+  }
+
+  /**
+   * R-8 + R-23: el reintento de un contacto validado en `hoyReferencia` solo choca con el reloj atrasado si la copia
+   * confirmada y la resultante son íntegras con ese día. Si no, es un error real y sigue siendo definitivo.
+   */
+  function reintentoBloqueadoPorElReloj(estado: PersistenciaV2, nuevo: PersistenciaV2, hoyReferencia: Fecha): Fecha | null {
+    return validarV2(estado, hoyReferencia).ok && validarV2(nuevo, hoyReferencia).ok ? hoyReferencia : null;
   }
 
   /**

@@ -439,3 +439,233 @@ describe("Fase 4.2 · R-23: interfaz y arranque", () => {
     expect(crudo()).toBe(copia);
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
+// Fase 4.2 · Compatibilidad R-8 + R-23: el reintento de un contacto cuyo guardado falló no se pierde si el reloj
+// retrocede por debajo del día del intento original. RR1…RR16 = pruebas 1…16 de la sección 6 del encargo.
+describe("Fase 4.2 · R-8 + R-23: reintento de contacto con el reloj atrasado", () => {
+  const D5_2359 = "2026-12-06T02:59:00.000Z"; // 23:59 del 5/12 en Montevideo
+  const D4 = DIA4;
+  const D6 = "2026-12-06T15:00:00.000Z";
+
+  /** Contacto válido el día 5 (organización 6) cuyo guardado falla; después el reloj retrocede al día 4. */
+  function contactoFallidoYRetroceso() {
+    const inst = instrumentado();
+    const tiempo = relojMovil(D5_2359);
+    const abrir = (): Motor => crearMotor({ adaptador: inst.adaptador, reloj: tiempo.reloj });
+    const m = abrir();
+    const c = cmd("cmd_rr", "registrar-contacto", O(6), 1, { fecha: "2026-12-05" }, "act_operacion", D5_2359);
+    inst.fallarProximas(1);
+    const r0 = m.ejecutar(c);
+    tiempo.mover(D4);
+    return { ...inst, ...tiempo, abrir, m, c, r0 };
+  }
+
+  it("RR1. el contacto válido falla al guardar (primer intento)", () => {
+    const { r0, cuenta, m } = contactoFallidoYRetroceso();
+    expect(r0).toEqual({ estado: "fallo-persistencia", comandoId: "cmd_rr", detalle: "Cuota simulada agotada." });
+    expect(cuenta).toEqual({ llamadas: 1, completadas: 0 });
+    expect(orgDe(m, 6).version).toBe(1);
+  });
+
+  it("RR2. después el reloj retrocede por debajo del día del intento", () => {
+    const { m } = contactoFallidoYRetroceso();
+    expect(m.estado()).not.toBeNull();
+    expect(new Date(D4) < new Date(D5_2359)).toBe(true);
+  });
+
+  it("RR3. el reintento durante el retroceso da un resultado recuperable", () => {
+    const { m, c } = contactoFallidoYRetroceso();
+    expect(m.ejecutar(c)).toEqual({
+      estado: "reloj-incompatible",
+      comandoId: "cmd_rr",
+      detalle: "La fecha del dispositivo (2026-12-04) es anterior a la del intento original (2026-12-05). No se modificó nada.",
+      fechaDispositivo: "2026-12-04",
+      fechaReferencia: "2026-12-05",
+    });
+  });
+
+  it("RR4. se conservan el comando y el identificador (memoria de R-8 intacta)", () => {
+    const { m, c, mover } = contactoFallidoYRetroceso();
+    m.ejecutar(c);
+    m.ejecutar({ ...c, instante: D4 }); // mismos datos, otro instante
+    mover(D6);
+    const r = m.ejecutar(c);
+    expect((r as { aplicado: { comando: unknown } }).aplicado.comando).toEqual(c);
+  });
+
+  it("RR5. cero escrituras durante la incompatibilidad", () => {
+    const { m, c, cuenta } = contactoFallidoYRetroceso();
+    const copia = crudo();
+    m.ejecutar(c);
+    m.ejecutar(c);
+    expect(cuenta).toEqual({ llamadas: 1, completadas: 0 });
+    expect(crudo()).toBe(copia);
+  });
+
+  it("RR6. ningún rechazo definitivo por la incompatibilidad temporal", () => {
+    const { m, c } = contactoFallidoYRetroceso();
+    const r = m.ejecutar(c);
+    expect(r.estado).not.toBe("rechazado");
+    expect(m.rechazosPendientes()).toBe(0);
+    expect(tecnicos(guardado())).toEqual([]);
+  });
+
+  it("RR7. el reloj se corrige (mismo día o día siguiente)", () => {
+    const a = contactoFallidoYRetroceso();
+    a.m.ejecutar(a.c);
+    a.mover("2026-12-06T02:59:30.000Z"); // de vuelta al 5/12
+    expect(a.m.ejecutar(a.c)).toMatchObject({ estado: "aplicado" });
+    window.localStorage.setItem(CLAVE_PERSISTENCIA, JSON.stringify(generarSemilla(relojFijo(DIA4))));
+    const b = contactoFallidoYRetroceso();
+    b.m.ejecutar(b.c);
+    b.mover(D6); // ya es el 6/12: rige R-8 (día de referencia del intento)
+    expect(b.m.ejecutar(b.c)).toMatchObject({ estado: "aplicado" });
+  });
+
+  it("RR8. el reintento se aplica con los datos originales (fecha del intento)", () => {
+    const { m, c, mover } = contactoFallidoYRetroceso();
+    m.ejecutar(c);
+    mover(D6);
+    expect(m.ejecutar(c)).toMatchObject({ estado: "aplicado", repetido: false });
+    expect(orgDe(m, 6).fechaUltimoContacto).toBe("2026-12-05");
+    expect(guardado().eventos.at(-1)).toMatchObject({ comandoId: "cmd_rr", instante: D6 });
+  });
+
+  it("RR9. un único evento confirmado", () => {
+    const { m, c, mover, cuenta } = contactoFallidoYRetroceso();
+    m.ejecutar(c);
+    m.ejecutar(c);
+    mover(D6);
+    m.ejecutar(c);
+    m.ejecutar(c);
+    expect(guardado().eventos.filter((e) => e.comandoId === "cmd_rr")).toHaveLength(1);
+    expect(cuenta).toEqual({ llamadas: 2, completadas: 1 });
+  });
+
+  it("RR10. repetir después de aplicarse no escribe", () => {
+    const { m, c, mover, cuenta } = contactoFallidoYRetroceso();
+    m.ejecutar(c);
+    mover(D6);
+    m.ejecutar(c);
+    const antes = cuenta.llamadas;
+    expect(m.ejecutar(c)).toMatchObject({ estado: "aplicado", repetido: true });
+    expect(cuenta.llamadas).toBe(antes);
+  });
+
+  it("RR11. tras recargar, el resultado aplicado es idempotente", () => {
+    const { m, c, mover, cuenta, abrir } = contactoFallidoYRetroceso();
+    m.ejecutar(c);
+    mover(D6);
+    const r1 = m.ejecutar(c);
+    const antes = cuenta.llamadas;
+    expect(abrir().ejecutar(c)).toMatchObject({ estado: "aplicado", repetido: true, aplicado: (r1 as { aplicado: unknown }).aplicado });
+    expect(cuenta.llamadas).toBe(antes);
+  });
+
+  it("RR12. los comandos NUEVOS con fechas inválidas se siguen rechazando (no heredan la excepción)", () => {
+    const { m, c } = contactoFallidoYRetroceso();
+    m.ejecutar(c);
+    // Con el reloj en el día 4: un contacto NUEVO con fecha 5 es futuro → datos inválidos (definitivo).
+    expect(m.ejecutar({ ...c, id: "cmd_rr12_nuevo" })).toMatchObject({ estado: "rechazado", codigo: "datos-invalidos" });
+    // Y un contacto nuevo con fecha anterior a hoy, también.
+    expect(m.ejecutar(cmd("cmd_rr12_ayer", "registrar-contacto", O(6), 1, { fecha: "2026-12-03" }))).toMatchObject({ codigo: "regla-incumplida" });
+    expect(orgDe(m, 6).version).toBe(1);
+  });
+
+  it("RR13. reutilizar el identificador con otros datos se rechaza sin escrituras", () => {
+    const { m, c, cuenta, mover } = contactoFallidoYRetroceso();
+    m.ejecutar(c);
+    const antes = cuenta.llamadas;
+    expect(m.ejecutar({ ...c, datos: { fecha: "2026-12-04" } })).toMatchObject({ codigo: "id-reutilizado" });
+    mover(D6);
+    expect(m.ejecutar({ ...c, revisionEsperada: 2 })).toMatchObject({ codigo: "id-reutilizado" });
+    expect(cuenta.llamadas).toBe(antes);
+    expect(m.ejecutar(c)).toMatchObject({ estado: "aplicado" });
+  });
+
+  it("RR14. conflicto de versión durante la recuperación: cero escrituras (la revisión esperada se sigue comprobando)", () => {
+    const { m, c, mover, cuenta } = contactoFallidoYRetroceso();
+    // Con el reloj atrasado, un cambio ajeno sobre la misma organización (la copia confirmada sigue siendo válida el día 4).
+    expect(m.ejecutar(editar("cmd_rr14_ajeno", 6, 1, { localidad: "Paysandú" })).estado).toBe("aplicado");
+    const antes = cuenta.llamadas;
+    const r = m.ejecutar(c);
+    expect(r).toMatchObject({ codigo: "conflicto-version", conflicto: { versionEsperada: 1, versionActual: 2 } });
+    mover(D6);
+    expect(m.ejecutar(c)).toBe(r);
+    expect(cuenta.llamadas).toBe(antes);
+  });
+
+  it("RR16. compatibilidad con los antecedentes pendientes de R-16", () => {
+    const { m, c, mover, fallarProximas } = contactoFallidoYRetroceso();
+    fallarProximas(1);
+    m.ejecutar(cmd("cmd_rr16", "cambiar-etapa", O(4), 1, { etapa: "en-pausa" }, "act_auditor"));
+    expect(m.rechazosPendientes()).toBe(1);
+    expect(m.ejecutar(c).estado).toBe("reloj-incompatible");
+    expect(m.rechazosPendientes()).toBe(1);
+    mover(D6);
+    expect(m.ejecutar(c).estado).toBe("aplicado");
+    expect(tecnicos(guardado()).map((a) => a.comando.id)).toEqual(["cmd_rr16"]);
+    expect(m.rechazosPendientes()).toBe(0);
+  });
+
+  it("RR17. no oculta errores reales: integridad defectuosa en el reintento y organización archivada entretanto", () => {
+    // a) Regla de PRUEBA aislada: válida en el primer intento; en el reintento produce una etapa inexistente.
+    let llamadas = 0;
+    const regla: ReglaComando = (ctx) => {
+      const r = (REGLAS["registrar-contacto"] as ReglaComando)(ctx);
+      if (!r.ok || ++llamadas === 1) return r;
+      return { ok: true, efectos: r.efectos.map((e) => ({ ...e, estadoNuevo: { ...e.estadoNuevo, etapa: "inventada" } as unknown as typeof e.estadoNuevo })) };
+    };
+    const inst = instrumentado();
+    const tiempo = relojMovil(D5_2359);
+    const m = crearMotor({ adaptador: inst.adaptador, reloj: tiempo.reloj, reglas: { ...REGLAS, "registrar-contacto": regla } });
+    const c = cmd("cmd_rr17", "registrar-contacto", O(6), 1, { fecha: "2026-12-05" }, "act_operacion", D5_2359);
+    inst.fallarProximas(1);
+    expect(m.ejecutar(c).estado).toBe("fallo-persistencia");
+    tiempo.mover(D4);
+    expect(m.ejecutar(c)).toMatchObject({ estado: "rechazado", codigo: "regla-incumplida" });
+    // b) Referencias y estado vigente: la organización se archiva mientras el reloj está atrasado.
+    window.localStorage.setItem(CLAVE_PERSISTENCIA, JSON.stringify(generarSemilla(relojFijo(DIA4))));
+    const b2 = contactoFallidoYRetroceso();
+    expect(b2.m.ejecutar(cmd("cmd_rr17_arch", "archivar-organizacion", O(6), 1, {})).estado).toBe("aplicado");
+    expect(b2.m.ejecutar({ ...b2.c, revisionEsperada: 1 })).toMatchObject({ estado: "rechazado" });
+    expect(b2.m.ejecutar(b2.c).estado).toBe("rechazado");
+  });
+
+  it("RR15. interfaz: borrador conservado, aviso del reloj y recuperación con el mismo comando", () => {
+    const { reloj, mover } = relojMovil(D5_2359);
+    const agenda = crearAgenda({ reloj });
+    const c = document.createElement("div");
+    document.body.appendChild(c);
+    const raiz = createRoot(c);
+    act(() => raiz.render(<StrictMode><App agenda={agenda} /></StrictMode>));
+    desmontar = () => act(() => raiz.unmount());
+    entrar(c, { perfil: "operacion" });
+    const ejecutar = vi.spyOn(agenda, "ejecutar");
+    const nombreAcc = (el: Element) => el.textContent?.trim();
+    act(() => (c.querySelector(`[aria-label="Etapas de la relación"] [data-abrir-org="${idOrganizacionSemilla(6)}"]`) as HTMLElement).click());
+    const ficha = () => c.querySelector("[data-ficha]")!;
+    setItem.mockImplementationOnce(() => {
+      throw new Error("QuotaExceededError");
+    });
+    act(() => (ficha().querySelector('[data-accion="registrar-contacto"]') as HTMLElement).click());
+    expect(ficha().querySelector('[role="alert"]')?.textContent).toBe("No pudimos guardar el contacto. Probá de nuevo.");
+    mover(D4); // el reloj retrocede
+    const escrituras = setItem.mock.calls.length;
+    const probar = () => [...ficha().querySelectorAll("button")].find((b) => nombreAcc(b) === "Probá de nuevo")!;
+    act(() => probar().click());
+    expect(ejecutar.mock.results[1].value).toMatchObject({ estado: "reloj-incompatible" });
+    expect(ficha().querySelector("[data-reloj-incompatible]")?.textContent).toContain("Revisá la fecha y la hora y probá de nuevo.");
+    expect(ficha().textContent).not.toContain("Contacto registrado");
+    expect(setItem.mock.calls.length).toBe(escrituras);
+    expect(probar()).toBeDefined(); // el reintento sigue disponible (sin reintentos automáticos)
+    mover(D6); // el reloj se corrige
+    expect(ejecutar).toHaveBeenCalledTimes(2);
+    act(() => probar().click());
+    expect(ejecutar.mock.calls[2][0]).toEqual(ejecutar.mock.calls[0][0]); // mismo id, instante y fecha
+    expect(ejecutar.mock.results[2].value).toMatchObject({ estado: "aplicado" });
+    expect(c.textContent).toContain("Contacto registrado con la fecha en que lo intentaste: 05/12/2026.");
+    expect(guardado().organizaciones.find((o) => o.id === idOrganizacionSemilla(6))!.fechaUltimoContacto).toBe("2026-12-05");
+  });
+});

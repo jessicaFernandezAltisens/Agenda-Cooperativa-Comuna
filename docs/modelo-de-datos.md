@@ -495,7 +495,9 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 4.2 · Correcciones de la validación complementaria (`tests/avisoAntecedentes.test.tsx`: región accesible permanente, franja fija, incorporación individual de antecedentes y reproducción de R-23): VC1–VC15 | 15 |
 | **Subtotal hasta las correcciones de la validación complementaria** | **629** |
 | Fase 4.2 · R-23, retroceso del reloj (`tests/reloj.test.tsx`: detección, resultado no definitivo, recuperación, errores reales, interfaz y arranque): RL1–RL21, más RL2b y RL20b | 23 |
-| **Total** | **652**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta R-23** | **652** |
+| Fase 4.2 · Compatibilidad R-8 + R-23 (`tests/reloj.test.tsx`: reintento de un contacto cuyo guardado falló, con el reloj atrasado): RR1–RR17 | 17 |
+| **Total** | **669**, sin fallos esperados, omitidas ni pendientes |
 
 Fase 3.9: se adaptó una comprobación anterior. OU12 buscaba el texto «requiere una revisión» en el aviso de Finalizado; el texto se desambiguó (podía confundirse con una revisión comercial) y ahora dice «requiere una solicitud de ajuste que apruebe un Revisor»; OU12 comprueba lo mismo con el texto nuevo. Pruebas de control: 15 regresiones introducidas a propósito (sin «Contacto registrado hoy», sin el guardián del clic, «ya hoy» que tapa el reintento, sin control de duplicado al continuar o al confirmar, reintentos bloqueados, sin normalizar espacios, partida ignorada, rechazadas contadas como pendientes, comparación que nunca coincide, sin retorno del foco, sin Escape en propuestas, sin foco tras cancelar el alta, jerarquía de títulos del panel del Revisor, texto ambiguo de Finalizado); todas hicieron fallar al menos una prueba. El guardián del clic no se detectaba al principio (el botón desactivado no tiene acción) y se añadió AU2b, que cubre el único caso en que actúa: pasada la medianoche, antes del siguiente aviso del calendario.
 
@@ -566,7 +568,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | R-16 | Si el registro técnico de un rechazo falla y se recarga antes de reenviarlo, el comando se vuelve a evaluar (no había resultado permanente). Desde la Fase 4.1 no afecta a los conflictos de versión, que no tienen registro técnico | Bajo: solo con un fallo del almacenamiento | **Mitigado parcialmente (Fase 4.2)**, no resuelto | Los rechazos pendientes viajan en la siguiente escritura autorizada, sin llamadas adicionales (R-16-1), y hay un aviso de salida mientras haya pendientes (R-16-3). **Residual:** si se pierde la memoria sin ningún guardado correcto, el rechazo nunca persistido es irrecuperable y el comando se reevalúa; p. ej. R-16e, una fecha futura que deja de serlo al día siguiente (R-16-2 no autorizada). Varias pestañas: R-4 (sección 24) | — | CA-10 (caso límite) |
 | R-17 | **Nuevo (Fase 3.1).** «Hoy» se calculaba al renderizar: con la página abierta después de medianoche (Montevideo), los días sin contacto no se actualizaban hasta el siguiente cambio confirmado o recarga | — | **Resuelto (Fase 3.4)** | `CalendarioProvider` (sección 16): un único temporizador por minuto más comprobación al recuperar el foco, al volver a una pestaña oculta y en `pageshow`; usa `agenda.hoy()` (America/Montevideo, reloj inyectable). No escribe ni genera eventos | — | «Sin contacto» |
 | R-22 | **Nuevo (Fase 3.6).** Se pueden crear varias solicitudes pendientes iguales sobre la misma organización (por ejemplo, dos cierres) | Bajo: ruido; aprobar la segunda la rechaza el motor por conflicto o porque ya está en Finalizado | **Resuelto en la interfaz (Fase 3.9)**; el motor las sigue admitiendo | Antes de enviar (y otra vez al confirmar) la interfaz busca una pendiente con la misma organización, el mismo tipo, la misma versión de partida y los mismos campos y valores normalizados (el motivo no cuenta): avisa, deja consultar la existente, conserva el borrador y no envía nada. No sustituye la idempotencia del motor por id de comando (sección 21) | — | Solicitudes |
-| R-23 | **Nuevo (Fase 4.2).** Si el reloj del sistema retrocede por debajo de una fecha ya confirmada, la copia resultante de cualquier operación deja de ser válida «hoy» (fecha futura) y la operación se rechazaba con `regla-incumplida`, aunque fuera válida; al corregirse el reloj quedaba **rechazada para siempre** | Medio | **Resuelto (opción A) en los escenarios demostrados** (RL1–RL21, VC15) | El motor distingue la incompatibilidad temporal con cuatro condiciones sobre la validación existente y devuelve `reloj-incompatible` (no definitivo, sin escrituras, registros ni notificaciones). Conserva el comando original para el reintento explícito y lo revalida por completo. La interfaz muestra el aviso y conserva el borrador. **Residual:** arranque con una copia incompatible (no utilizable hasta corregir el reloj y recargar), fechas del propio comando posteriores al reloj atrasado y contactos fechados con el reloj atrasado (sección 24.7) | — | CA-10, CA-12 |
+| R-23 | **Nuevo (Fase 4.2).** Si el reloj del sistema retrocede por debajo de una fecha ya confirmada, la copia resultante de cualquier operación deja de ser válida «hoy» (fecha futura) y la operación se rechazaba con `regla-incumplida`, aunque fuera válida; al corregirse el reloj quedaba **rechazada para siempre** | Medio | **Resuelto (opción A) en los escenarios demostrados** (RL1–RL21, VC15) | El motor distingue la incompatibilidad temporal con cuatro condiciones sobre la validación existente y devuelve `reloj-incompatible` (no definitivo, sin escrituras, registros ni notificaciones). Conserva el comando original para el reintento explícito y lo revalida por completo. La interfaz muestra el aviso y conserva el borrador. El reintento de R-8 con el reloj atrasado también queda protegido (24.8). **Residual:** arranque con una copia incompatible (no utilizable hasta corregir el reloj y recargar), comandos **nuevos** con fechas posteriores al reloj atrasado y contactos nuevos fechados con el reloj atrasado (secciones 24.7 y 24.8) | — | CA-10, CA-12 |
 | R-21 | **Nuevo (Fase 3.5).** El motivo de la decisión comercial es opcional (A-21), también en los rechazos: puede quedar un rechazo sin motivo | Bajo | Aceptado por el modelo | La interfaz lo pide como «Motivo (opcional)» y lo muestra «Sin motivo» | Solo si se decide hacerlo obligatorio (cambio de modelo) | Decisión comercial |
 | R-20 | **Nuevo (Fase 3.4).** «Registrar contacto» sobre una organización ya contactada hoy genera un evento sin cambio de fecha | Bajo: ruido en el historial | **Resuelto en la interfaz (Fase 3.9)**; la regla del motor no cambia | Si el último contacto es hoy (Montevideo) la acción se muestra desactivada como «Contacto registrado hoy», sin comando ni evento; se reactiva al cambiar el día y nunca tapa un reintento pendiente (sección 21) | — | Registrar contacto |
 | R-19 | **Nuevo (Fase 3.3).** Las organizaciones archivadas no tenían vía de consulta en la interfaz | — | **Resuelto (Fase 3.7)** | Vista «Organizaciones archivadas» para los tres perfiles, con búsqueda, filtros, fecha de archivo y ficha de solo consulta; también se abre desde «Solicitudes por revisar». Sin cambios en el motor ni en el modelo | — | Archivo |
@@ -1241,8 +1243,38 @@ Hay tres mutaciones equivalentes, que se mantienen como defensa explícita:
 **Límites (residuales, documentados):**
 
 - **Arranque con una copia incompatible** (RL21). La copia se lee con la fecha del dispositivo y resulta «no utilizable». No se sobrescribe ni se vuelve a sembrar, y al corregir el reloj y recargar se usa intacta. Pero la pantalla de arranque la describe como «dañada o incompleta», sin mencionar el reloj. No hay recuperación automática del arranque; queda para una fase posterior.
-- **Fechas del propio comando.** Un comando con una fecha posterior al reloj atrasado se rechaza como `datos-invalidos` en la estructura, de forma definitiva. Por ejemplo, el reintento de R-8 con la fecha del día anterior cuando el reloj retrocede más. La detección de R-23 se limita al estado confirmado.
+- **Fechas del propio comando.** Un comando **nuevo** con una fecha posterior al reloj atrasado se rechaza como `datos-invalidos` en la estructura, de forma definitiva. La detección de R-23 se limita al estado confirmado. El reintento de R-8 en esta situación se corrigió en la sección 24.8.
 - **Contactos fechados con el reloj atrasado** (RL20b). La fecha que envía la interfaz es la del dispositivo. Al corregirse el reloj, el reintento se revalida y la regla de «fecha de hoy» lo rechaza. La persona puede registrar el contacto de nuevo.
 - Siguen documentados R-16e, R-4, CV16 y la imposibilidad de recuperar lo que nunca se guardó (24.3).
 - CA-10 y CA-12 siguen **parcialmente verificados**.
+
+### 24.8 Compatibilidad R-8 + R-23: reintento de un contacto con el reloj atrasado
+
+**Causa.** Un `registrar-contacto` que superó todas las comprobaciones el día *D* y falló al guardar queda en `reintentosContacto` con *D* como día de referencia (R-8). Si el reloj retrocede por debajo de *D* antes del reintento, el paso 3 (`validarEstructuraComando` con la fecha actual) ve la fecha *D* como futura y devuelve `datos-invalidos`. Esa ruta de rechazo definitivo borraba `reintentosContacto` y `esperaReloj`, así que el contacto se perdía. La detección de R-23 está en el paso 10 y no llegaba a actuar.
+
+**Corrección mínima** (solo en `preparar`, `motor.ts`):
+
+- El día de referencia solo es posterior a «hoy» en el reintento de un contacto identificado en la memoria de R-8, es decir, cuando el reloj ha retrocedido. Solo en ese caso, si la estructura falla con la fecha actual pero **es válida con el día de referencia ya comprobado**, la evaluación continúa. Así se siguen comprobando permisos, referencias, revisión esperada y reglas, con la regla de contacto usando el día de referencia, como en R-8.
+- En el paso 10 la copia resultante se valida **siempre con la fecha real**, así que nunca se confirma mientras el reloj esté atrasado. Si la copia confirmada y la resultante son íntegras con el día de referencia, se devuelve `reloj-incompatible`, sin escrituras ni eventos, y **no se borran** las memorias de R-8 ni de R-23. Si no lo son, es un error real y sigue siendo definitivo.
+- No cambian `validarV2`, `validarEstructuraComando`, las reglas ni el modelo. Los comandos **nuevos** no se benefician: una fecha futura sigue siendo `datos-invalidos` y una fecha pasada, `regla-incumplida`.
+
+**Comportamiento.**
+
+- Mientras dura el retroceso: resultado recuperable, cero escrituras y ningún rechazo definitivo. El mismo id con otros datos da `id-reutilizado`.
+- Un conflicto durante la recuperación no escribe nada.
+- Al corregirse el reloj, ya sea el mismo día o uno posterior, el reintento se revalida por completo. Se aplica con la fecha original del contacto y el instante real de confirmación, con un único evento. Después rige la idempotencia persistida, también tras recargar.
+- Los pendientes de R-16 se conservan y se incorporan en esa escritura.
+- En la interfaz se mantienen el borrador y el aviso del reloj, y se reintenta con el mismo comando.
+
+**Controles.**
+
+| Pieza eliminada | Pruebas que fallan |
+|---|---|
+| Comportamiento anterior | RR3–RR11 y RR13–RR16 |
+| Borrar la memoria de R-8 al detectar el reloj | RR4, RR5, RR7–RR11, RR13, RR15 y RR16 |
+| Comprobación de integridad del reintento | RR17 |
+
+La salvaguarda adicional del paso 10 es una mutación equivalente, porque la copia resultante ya es inválida con la fecha real. Se mantiene como defensa explícita.
+
+**Siguen documentados:** el arranque con el reloj atrasado (corregir la fecha y recargar), los contactos nuevos iniciados con una fecha incorrecta (deben volver a registrarse), R-16e, R-4, CV16 y la pérdida de lo que nunca se guardó. CA-10 y CA-12 siguen **parcialmente verificados**.
 
