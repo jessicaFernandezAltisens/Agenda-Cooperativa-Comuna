@@ -5,15 +5,14 @@
  * Formato: UTF-8 con BOM (para que las hojas de cálculo respeten tildes y «ñ»), separador «;» (habitual en
  * configuraciones regionales en español), fin de línea CRLF y comillas RFC 4180: se encierra entre comillas toda
  * celda con «;», comillas, saltos de línea o espacios en los extremos, y las comillas internas se duplican.
- * Protección contra fórmulas: una celda de texto que empieza con «=», «+», «-», «@», tabulador o retorno se exporta
- * precedida de un apóstrofo, para que la hoja de cálculo la trate como texto.
+ * Protección contra fórmulas: ver `protegerFormula` (también con espacios iniciales y caracteres de control).
  * Columnas: las del modelo (`ExportacionCsv`): id, nombre, tipo, localidad, rol de contacto, área, etapa y último
  * contacto. No se agregan indicadores.
  *
  * Conciliación (`conciliarCsv`): vuelve a leer el texto exportado y lo compara FILA A FILA, por identificador, con
  * los registros fuente filtrados con un criterio independiente (`coincide` de la conciliación, no
  * `filtrarOrganizaciones`). Detecta encabezados distintos, diferencias de cantidad, filas faltantes, sobrantes o
- * duplicadas y celdas con otro contenido.
+ * duplicadas, filas con otra cantidad de columnas o comillas sin cerrar (estructura) y celdas con otro contenido.
  */
 import { AREAS_TRABAJO } from "@/config/areas";
 import { ETAPAS } from "@/config/etapas";
@@ -55,8 +54,13 @@ export function valorColumna(o: Organizacion, clave: (typeof COLUMNAS_CSV)[numbe
   }
 }
 
-/** Neutraliza fórmulas: un texto que empieza con = + - @ tabulador o retorno se antepone con un apóstrofo. */
-export const protegerFormula = (t: string): string => (/^[=+\-@\t\r]/.test(t) ? `'${t}` : t);
+/**
+ * Neutraliza fórmulas (Fase 5.4, reforzada): se antepone un apóstrofo si el texto empieza con un carácter de control
+ * (tabulador, salto de línea, retorno u otro) o si su primer carácter visible, tras espacios o controles, es
+ * «=», «+», «-», «@» o sus variantes de ancho completo, porque algunas hojas de cálculo descartan esos prefijos.
+ */
+export const protegerFormula = (t: string): string =>
+  /^[\u0000-\u001f\u007f]/.test(t) || /^[\s\u0000-\u001f\u007f]*[=+\-@\uff1d\uff0b\uff0d\uff20]/.test(t) ? `'${t}` : t;
 
 /** Codificación RFC 4180 de una celda con separador «;». */
 export function celdaCsv(t: string): string {
@@ -117,7 +121,7 @@ export function leerCsv(texto: string): string[][] {
 }
 
 export interface DiferenciaCsv {
-  readonly tipo: "encabezados" | "cantidad" | "faltante" | "sobrante" | "duplicada" | "contenido";
+  readonly tipo: "encabezados" | "estructura" | "cantidad" | "faltante" | "sobrante" | "duplicada" | "contenido";
   readonly id: string | null;
   readonly columna: string | null;
   readonly esperado: string | number | null;
@@ -144,6 +148,19 @@ export function conciliarCsv(estado: Readonly<PersistenciaV2>, filtros: FiltrosO
   if (filas.length !== esperadas.length) {
     diferencias.push({ tipo: "cantidad", id: null, columna: null, esperado: esperadas.length, obtenido: filas.length, detalle: `Se esperaban ${esperadas.length} filas y el archivo tiene ${filas.length}.` });
   }
+  // Fase 5.4: estructura. Toda fila debe tener exactamente las columnas del encabezado; una comilla sin cerrar
+  // deja la última fila con otra forma y también se informa.
+  if (/"/.test(texto) && (texto.match(/"/g) ?? []).length % 2 === 1) {
+    diferencias.push({ tipo: "estructura", id: null, columna: null, esperado: "comillas cerradas", obtenido: "comilla sin cerrar", detalle: "El archivo tiene una comilla sin cerrar." });
+  }
+  filas.forEach((f, i) => {
+    if (f.length !== COLUMNAS_CSV.length) {
+      diferencias.push({
+        tipo: "estructura", id: f[0] ?? null, columna: null, esperado: COLUMNAS_CSV.length, obtenido: f.length,
+        detalle: `La fila ${i + 2} tiene ${f.length} ${f.length === 1 ? "columna" : "columnas"} y se esperaban ${COLUMNAS_CSV.length}.`,
+      });
+    }
+  });
   const porId = new Map<string, Organizacion>(esperadas.map((o) => [o.id, o]));
   const vistas = new Set<string>();
   for (const f of filas) {

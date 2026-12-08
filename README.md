@@ -4,14 +4,14 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 4 integrada en `main` (Fase 4.6).** La demostración local es funcional de punta a punta para los tres perfiles. La Fase 4 añadió:
+**Estado: Fases 4 y 5 integradas en `main` (Fases 4.6 y 5.4).** La demostración local es funcional de punta a punta para los tres perfiles.
 - conflictos de versión sin escrituras (4.1);
 - idempotencia y recuperación (R-8, R-16-1, R-16-3, R-23; 4.2);
 - migración automática de v1 a v2 (4.3);
 - copias de seguridad JSON con restauración validada, confirmada y atómica, y confirmación antes de abandonar operaciones cuyo guardado falló (4.4);
 - validación integral sin defectos (4.5).
 
-En la Fase 5 (en curso, sin integrar en `main`), la Fase 5.1 añade el motor de conciliación (`src/lib/conciliacion.ts`). Es lógica pura, sin interfaz, que reconstruye los totales desde los registros y su historial y detalla las diferencias con los resúmenes, los filtros y las fichas. La Fase 5.2 añade el panel «Conciliación» (Resumen general → Conciliación). Es de solo consulta y lo pueden usar los tres perfiles. Compara lo recalculado con lo que muestra cada vista, respeta los filtros vigentes y distingue tres resultados: diferencias, cobertura completa y cobertura parcial. La Fase 5.3 añade «Descargar CSV de lo que ves» en el pizarrón y en las archivadas. Cualquier perfil puede descargar exactamente las organizaciones del filtro vigente, con UTF-8, «;», protección contra fórmulas y conciliación fila a fila con los registros. Sigue pendiente la validación integral de la Fase 5 (Fase 5.4) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 31; criterios oficiales en `docs/criterios-de-aceptacion.md`.
+En la Fase 5, la Fase 5.1 añade el motor de conciliación (`src/lib/conciliacion.ts`). Es lógica pura, sin interfaz, que reconstruye los totales desde los registros y su historial y detalla las diferencias con los resúmenes, los filtros y las fichas. La Fase 5.2 añade el panel «Conciliación» (Resumen general → Conciliación). Es de solo consulta y lo pueden usar los tres perfiles. Compara lo recalculado con lo que muestra cada vista, respeta los filtros vigentes y distingue tres resultados: diferencias, cobertura completa y cobertura parcial. La Fase 5.3 añade «Descargar CSV de lo que ves» en el pizarrón y en las archivadas. Cualquier perfil puede descargar exactamente las organizaciones del filtro vigente, con UTF-8, «;», protección contra fórmulas y conciliación fila a fila con los registros. La Fase 5.4 corrigió la estructura del CSV, la neutralización de fórmulas y el color de la advertencia de Copias, y validó CA-14 de forma integral y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 32; criterios oficiales en `docs/criterios-de-aceptacion.md`.
 
 ## Estado de la Fase 3
 
@@ -31,11 +31,18 @@ En la Fase 5 (en curso, sin integrar en `main`), la Fase 5.1 añade el motor de 
 
 **Pruebas y compilación (Fase 3.10, instalación limpia).** `npm ci`, 557 pruebas superadas (0 fallidas, 0 omitidas, 0 pendientes, 0 marcadas como fallo esperado), `tsc -b` sin errores y `npm run build` correcto.
 
-**Matriz de aceptación (16 criterios oficiales).**
-- **Verificados:** CA-01 a CA-09, CA-12, CA-13 y CA-15.
-- **CA-11:** verificado en cuanto a los conflictos de versión, que no escriben nada. Ante un requisito inválido, los datos de negocio no cambian, pero el registro técnico del rechazo modifica la copia guardada (D-9). Esta lectura del criterio no se presenta como conformidad inequívoca.
-- **CA-10:** parcialmente verificado. Tras recargar se vuelven a evaluar los conflictos y los rechazos que nunca se guardaron, y los comandos posteriores a una copia restaurada no conservan la idempotencia.
-- **Pendientes:** CA-14 y CA-16.
+**Matriz de aceptación (16 criterios oficiales, cierre de la Fase 5).**
+
+| Criterio | Estado |
+|---|---|
+| CA-01 a CA-09 | Verificados |
+| CA-10 | **Parcialmente verificado.** Tras recargar se vuelven a evaluar los conflictos (CV16) y los rechazos que nunca se guardaron (R-16 residual, R-16e). Los comandos posteriores a una copia restaurada no conservan la idempotencia, y no hay protección entre pestañas (R-4) |
+| CA-11 | Verificado respecto a los conflictos (sin escrituras). Ante un requisito inválido, el registro técnico del rechazo modifica la copia guardada sin alterar los datos de negocio. **No se presenta como conformidad inequívoca** |
+| CA-12 | Verificado |
+| CA-13 | Verificado |
+| CA-14 | **Verificado** (Fase 5.4): conciliación de registros, historial, fichas y resúmenes; filtros, pantalla y CSV; «Sin datos» (`docs/modelo-de-datos.md` §32) |
+| CA-15 | Verificado |
+| CA-16 | **Pendiente:** repositorio compartido con Kodarvia y URL de vista previa, que no son parte de esta fase |
 
 **El encargo de Kodarvia no está completado.**
 

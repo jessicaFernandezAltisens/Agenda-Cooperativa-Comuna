@@ -313,7 +313,7 @@ export function RestaurarCopia({ actual }: { actual?: Readonly<PersistenciaV2> }
               </p>
             )}
             <Resumen archivo={paso.archivo} resumen={paso.preparada.resumen} actual={actual} />
-            <div className="rounded-md border-2 border-ladrillo bg-ladrillo-claro px-3 py-2 text-sm" data-advertencia-sustitucion>
+            <div className="rounded-md border-4 border-carbon bg-mostaza-claro px-3 py-2 text-sm" data-advertencia-sustitucion>
               <p className="font-semibold">Restaurar reemplaza todos los datos actuales.</p>
               <p className="mt-1">
                 {actual

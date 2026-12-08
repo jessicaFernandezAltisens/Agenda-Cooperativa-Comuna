@@ -512,7 +512,9 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 5.2 · Panel de conciliación (`tests/panelConciliacion.test.tsx`): PC1–PC9 | 9 |
 | **Subtotal hasta la Fase 5.2** | **818** |
 | Fase 5.3 · Exportación CSV y observación 5.2 (`tests/exportacionCsv.test.tsx`): EX1–EX7 | 7 |
-| **Total** | **825**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 5.3** | **825** |
+| Fase 5.4 · Correcciones y CA-14 integral (`tests/cierreFase5.test.tsx`): FZ1–FZ4 | 4 |
+| **Total** | **829**, sin fallos esperados, omitidas ni pendientes |
 
 Fase 3.9: se adaptó una comprobación anterior. OU12 buscaba el texto «requiere una revisión» en el aviso de Finalizado; el texto se desambiguó (podía confundirse con una revisión comercial) y ahora dice «requiere una solicitud de ajuste que apruebe un Revisor»; OU12 comprueba lo mismo con el texto nuevo. Pruebas de control: 15 regresiones introducidas a propósito (sin «Contacto registrado hoy», sin el guardián del clic, «ya hoy» que tapa el reintento, sin control de duplicado al continuar o al confirmar, reintentos bloqueados, sin normalizar espacios, partida ignorada, rechazadas contadas como pendientes, comparación que nunca coincide, sin retorno del foco, sin Escape en propuestas, sin foco tras cancelar el alta, jerarquía de títulos del panel del Revisor, texto ambiguo de Finalizado); todas hicieron fallar al menos una prueba. El guardián del clic no se detectaba al principio (el botón desactivado no tiene acción) y se añadió AU2b, que cubre el único caso en que actúa: pasada la medianoche, antes del siguiente aviso del calendario.
 
@@ -1821,5 +1823,46 @@ La interfaz concilia cada descarga y muestra «Las filas y los valores coinciden
 - Se eligió «;» como separador por la configuración regional habitual en español. Una hoja de cálculo configurada con «,» puede necesitar indicar el separador al importar.
 - El apóstrofo de protección queda visible en la celda; es el método habitual para que no se ejecute una fórmula.
 - La conciliación de la interfaz compara el texto que se acaba de generar. Lo que pase con el archivo después de descargarlo (ediciones, otra codificación) queda fuera del control de la app; `conciliarCsv` se puede aplicar a cualquier texto CSV.
-- **Incidencia visual pendiente (revisión final):** la advertencia de sustitución de «Copias de seguridad» (Fase 4.4) usa el color ladrillo, que la paleta reserva a «Sin contacto». No se corrige en esta fase.
+- **Incidencia visual (resuelta en la Fase 5.4):** la advertencia de sustitución de «Copias de seguridad» usaba el color ladrillo; ahora usa mostaza con borde reforzado (§32.1).
+
+## 32. Validación integral, integración y cierre de la Fase 5 (Fase 5.4)
+
+### 32.1 Correcciones
+
+- **Estructura del CSV:** `conciliarCsv` informa como diferencia de `estructura` toda fila con una cantidad de columnas distinta del encabezado, sea de más o de menos, y una comilla sin cerrar (FZ1).
+- **Fórmulas:** `protegerFormula` antepone un apóstrofo cuando el texto empieza con un carácter de control (tabulador, salto de línea, retorno u otro) o cuando su primer carácter visible, después de espacios o controles, es «=», «+», «-», «@» o una de sus variantes de ancho completo (FZ2). Un texto con guion intermedio, como «Cooperativa - Norte», no se altera.
+- **Color:** la advertencia de sustitución de «Copias de seguridad» usa mostaza con borde reforzado. El ladrillo queda solo en «Sin contacto» (FZ3; comprobado también en Chromium).
+
+### 32.2 CA-14 · Comprobaciones conjuntas
+
+| Comprobación | Pruebas |
+|---|---|
+| Conciliación de registros, historial, fichas y resúmenes | CN1–CN6, CN11, PC2, PC4 |
+| Correspondencia entre filtros, pantalla y CSV | EX1, EX5, FZ4 |
+| Diferencias de cantidad, identidad, contenido y estructura | CN3, CN4, CN10, EX2, EX7, FZ1 |
+| Cobertura histórica completa y parcial diferenciadas | CN1, CN2, CN9, PC2–PC4 |
+| Indicadores sin denominador: «Sin datos», distinto de un 0 válido | CN7, CN8, PC6, PC7, FZ4 |
+| Actualización tras operaciones confirmadas | PC7, FZ4 |
+| Los tres perfiles | PC1, EX5, Chromium |
+| Sin escrituras en consultas y exportaciones | CN12, PC9, EX5, EX6, FZ4 |
+| Interfaz a 360 y 1280 px | Chromium (Fases 5.2, 5.3 y 5.4) |
+
+Todas son satisfactorias: **CA-14 queda verificado**. FZ4 recorre la cadena completa en la app: filtro, panel, CSV, una operación confirmada, y de nuevo pantalla, panel y CSV actualizados y conciliados. Durante las consultas no hay ninguna escritura; la única es la de la propia operación.
+
+### 32.3 Matriz final de los 16 criterios
+
+| Criterio | Estado |
+|---|---|
+| CA-01 a CA-09, CA-13, CA-15 | Verificados (fases 1–3) |
+| CA-10 | **Parcialmente verificado** (§27.3: CV16, R-16 residual y R-16e, comandos posteriores a una copia restaurada, R-4) |
+| CA-11 | Verificado respecto a los conflictos (sin escrituras). Ante un requisito inválido, el registro técnico del rechazo modifica la copia guardada sin alterar los datos de negocio (D-9): **no se presenta como conformidad inequívoca** |
+| CA-12 | Verificado (Fases 4.5 y 4.6) |
+| CA-14 | **Verificado** (§32.2) |
+| CA-16 | **Pendiente:** compartir el repositorio, la URL de vista previa y la entrega (fuera de esta fase) |
+
+### 32.4 Limitaciones residuales
+
+- Las de §27.4: R-4, R-16 residual, R-16e, CV16, el arranque con el reloj atrasado (R-23), la pérdida de borradores al cerrar la pestaña, que una restauración no se puede deshacer y el límite de unos 5 MB.
+- La conciliación no puede contrastar registros sin historial ni la parte anterior al primer evento de un registro con historial parcial (§29.5).
+- El CSV usa «;» como separador. El apóstrofo que neutraliza fórmulas queda visible, y la app no controla lo que pase con el archivo después de descargarlo (§31.4).
 
