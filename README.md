@@ -10,6 +10,11 @@ El objetivo es que el equipo sepa en todo momento con quién está trabajando, e
 
 La aplicación es una **demostración local**: funciona íntegramente en el navegador, con datos sintéticos y perfiles de demostración, sin servidor ni servicios externos.
 
+**Previsualización:** <https://claude.ai/artifact/VMHji3i2GRH37sHqcyfWte>\
+**Clave de acceso:** `comuna-demo-2026`
+
+La previsualización permanece privada hasta confirmar el despliegue y los permisos de acceso con Kodarvia.
+
 ## Funcionalidades principales
 
 - **Pizarrón por etapas:**
@@ -161,7 +166,7 @@ No uses `localStorage.clear()`, porque borraría también datos de otros sitios 
 | CA-13 | Verificado |
 | CA-14 | Verificado |
 | CA-15 | Verificado |
-| CA-16 | **Pendiente:** falta publicar la aplicación con una URL de vista previa que funcione y compartir el repositorio con Kodarvia |
+| CA-16 | **Pendiente:** la previsualización está creada y comprobada, pero falta habilitar el acceso externo y completar la entrega a Kodarvia |
 
 La evidencia de cada criterio está en `docs/modelo-de-datos.md`.
 
