@@ -4,7 +4,14 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 3 integrada definitivamente en `main` (Fases 3.10 y 3.10.1).** La demostración local es funcional de punta a punta para los tres perfiles. En la Fase 4, que está en curso y aún no se ha integrado en `main`, la Fase 4.1 ya corrige las escrituras ante conflictos de versión y la Fase 4.2 resuelve R-8 dentro de la sesión y mitiga parcialmente R-16, la Fase 4.3 migra automáticamente una copia v1 válida a v2 al entrar (una sola escritura, sin perder datos; una copia inválida o desconocida se conserva intacta) y la Fase 4.4 permite descargar una copia de seguridad JSON (cualquier perfil) y restaurarla tras validarla entera y confirmarla (solo Operación, una sola escritura; también desde una copia local dañada). La Fase 4.5 validó todo junto sin encontrar defectos (§27). Siguen pendientes la integración de la Fase 4 en `main`, la Fase 5 (exportación CSV y conciliación) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 27; criterios oficiales en `docs/criterios-de-aceptacion.md`.
+**Estado: Fase 4 integrada en `main` (Fase 4.6).** La demostración local es funcional de punta a punta para los tres perfiles. La Fase 4 añadió:
+- conflictos de versión sin escrituras (4.1);
+- idempotencia y recuperación (R-8, R-16-1, R-16-3, R-23; 4.2);
+- migración automática de v1 a v2 (4.3);
+- copias de seguridad JSON con restauración validada, confirmada y atómica, y confirmación antes de abandonar operaciones cuyo guardado falló (4.4);
+- validación integral sin defectos (4.5).
+
+Siguen pendientes la Fase 5 (exportación CSV y conciliación) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 28; criterios oficiales en `docs/criterios-de-aceptacion.md`.
 
 ## Estado de la Fase 3
 
@@ -24,13 +31,19 @@ CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
 **Pruebas y compilación (Fase 3.10, instalación limpia).** `npm ci`, 557 pruebas superadas (0 fallidas, 0 omitidas, 0 pendientes, 0 marcadas como fallo esperado), `tsc -b` sin errores y `npm run build` correcto.
 
-**Matriz de aceptación (16 criterios oficiales).** Verificados: CA-01 a CA-09, CA-13 y CA-15. En la rama de la Fase 4, pendientes de integrar en `main`, quedan verificados CA-11 y CA-12 (Fase 4.5, `docs/modelo-de-datos.md` §27). CA-10 está parcialmente verificado: conflictos y rechazos nunca persistidos se reevalúan tras recargar, y los comandos posteriores a una copia restaurada no conservan la idempotencia. Pendientes: CA-14 y CA-16. **El encargo de Kodarvia no está completado.**
+**Matriz de aceptación (16 criterios oficiales).**
+- **Verificados:** CA-01 a CA-09, CA-12, CA-13 y CA-15.
+- **CA-11:** verificado en cuanto a los conflictos de versión, que no escriben nada. Ante un requisito inválido, los datos de negocio no cambian, pero el registro técnico del rechazo modifica la copia guardada (D-9). Esta lectura del criterio no se presenta como conformidad inequívoca.
+- **CA-10:** parcialmente verificado. Tras recargar se vuelven a evaluar los conflictos y los rechazos que nunca se guardaron, y los comandos posteriores a una copia restaurada no conservan la idempotencia.
+- **Pendientes:** CA-14 y CA-16.
+
+**El encargo de Kodarvia no está completado.**
 
 **Riesgos abiertos.** Las escrituras técnicas ante conflictos de revisión están corregidas en la Fase 4.1, y R-8 (reintento de contacto después de medianoche) está resuelto dentro de la sesión en la Fase 4.2; ambas, pendientes de integración. R-16 (fallo al persistir un rechazo técnico) está **mitigado parcialmente**: los rechazos pendientes se guardan con la siguiente operación que se guarde bien, y hay un aviso al salir de la página. Si se pierde la memoria de la sesión sin ningún guardado correcto, ese rechazo no se puede recuperar (riesgo residual R-16e). Tras recargar, un conflicto no guardado se vuelve a evaluar (limitación documentada de CV16). R-23: si el reloj del dispositivo retrocede por debajo de una fecha ya confirmada, la operación ya no se rechaza. Queda en espera, sin escribir nada, con el aviso «La fecha del dispositivo no coincide con los datos guardados…», y se reintenta cuando se corrige la hora; está resuelto en los escenarios probados. El reintento de un contacto cuyo guardado falló (R-8) también se conserva si el reloj retrocede antes de reintentarlo. Quedan límites al arrancar con el reloj atrasado y con comandos nuevos fechados con el reloj atrasado (`docs/modelo-de-datos.md`, 24.7 y 24.8). R-20 y R-22 están resueltos solo en la interfaz, no en el motor.
 
 **Limitaciones de la demostración local.** Sin autenticación real: la clave es pública y el perfil se elige libremente (R-18). Una sola sesión de edición: varias pestañas pueden sobrescribirse (R-4). La base histórica de la semilla es sintética y los datos iniciales no tienen evento de alta (R-14). El motivo de una decisión comercial es opcional, conforme al modelo (R-21). Los datos viven solo en este navegador.
 
-**Copias de seguridad (Fase 4.4, pendiente de integración).** «Resumen general» → «Copias de seguridad»:
+**Copias de seguridad (Fase 4.4).** «Resumen general» → «Copias de seguridad»:
 
 - **Obtener:** cualquier perfil descarga `agenda-comuna-copia-AAAA-MM-DD-HHMMSS.json` con todos los datos confirmados (también las archivadas, el historial, los comandos aplicados y los rechazos registrados). No incluye claves ni sesión y no escribe nada.
 - **Restaurar:** solo Operación, y la agenda lo comprueba también al ejecutar. Se admiten copias v2 y v1 (v1 se migra con la migración existente). Elegir el archivo solo lo valida; nada cambia hasta marcar la confirmación y pulsar «Restaurar esta copia». Hay una sola escritura en `agenda-comuna:estado`, y si falla, lo anterior queda intacto y se puede reintentar.

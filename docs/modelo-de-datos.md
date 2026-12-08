@@ -1650,7 +1650,7 @@ Las fases 4.1–4.4 se validaron juntas. Se reutilizaron las 794 pruebas existen
 | Criterio | Estado en la rama | Evidencia | Qué impide o limita la demostración |
 |---|---|---|---|
 | **CA-10** · Mismo id y datos: un efecto y el mismo resultado; otros datos: rechazo sin escrituras | **Parcialmente verificado** | Comandos aplicados, en sesión y tras recargar, migrar o restaurar la copia que los incluye (D-8, RS33, IF1). Id reutilizado sin escrituras | (1) Un conflicto no se persiste y tras recargar se vuelve a evaluar (CV16). (2) Un rechazo cuyo registro técnico nunca llegó a guardarse se vuelve a evaluar tras recargar (R-16 residual, R-16e; R-16-2 no autorizada). (3) Al restaurar una copia antigua, los comandos posteriores a esa copia no conservan la idempotencia (§26.5, IF1). (4) Varias pestañas (R-4) |
-| **CA-11** · Revisión desactualizada o requisito inválido: estado confirmado íntegro y condición visible | **Verificado** (pendiente de integración en `main`) | Conflictos: cero escrituras, estado y borrador intactos, aviso visible (CV1–CV18). Requisitos inválidos: estado de negocio y revisión intactos, condición visible (§27.2, IF1) | El rechazo definitivo escribe su registro técnico, por diseño (D-9): no es estado de negocio |
+| **CA-11** · Revisión desactualizada o requisito inválido: estado confirmado íntegro y condición visible | **Verificado respecto a los conflictos** (sin escrituras). Ver Fase 4.6, §28 | Conflictos: cero escrituras, estado y borrador intactos, aviso visible (CV1–CV18). Requisitos inválidos: estado de negocio y revisión intactos, condición visible (§27.2, IF1) | El registro técnico del rechazo (D-9) **modifica la copia guardada** sin alterar los datos de negocio. Considerarlo conforme depende de la lectura de «estado confirmado»: no se presenta como conformidad inequívoca |
 | **CA-12** · Fallo real conserva estado y borrador; la migración preserva ids; una copia inválida no restaura parcialmente | **Verificado** (pendiente de integración en `main`) | Estado: RC, RS23, AR19, IF1. Borrador: OS·a–OS·c (hasta un descarte confirmado). Ids: MG, RS10, IF1, IF2. Sin restauración parcial: MG19–MG24, RS11–RS19, RS45, IF2 | Alcance: el borrador se conserva en la sesión; los borradores no se persisten, así que cerrar o recargar la pestaña los pierde (no es un fallo del adaptador) |
 
 Siguen pendientes CA-14 (resúmenes y exportaciones, Fase 5) y CA-16 (entrega). La Fase 4 aún no está integrada en `main`.
@@ -1666,4 +1666,17 @@ Siguen vigentes, sin cambios:
 - la pérdida de borradores y de operaciones con guardado fallido al cerrar o recargar la pestaña;
 - restaurar no se puede deshacer sin otra copia;
 - el límite de unos 5 MB de `localStorage`.
+
+## 28. Integración y cierre de la Fase 4 (Fase 4.6)
+
+La cadena 4.1–4.5 (de `6f8eb03` a `f6ff81a`, más este commit documental) se integra en `main` por fast-forward, sin cambios de implementación ni de pruebas (797). Se conservan todas las ramas anteriores.
+
+| Criterio | Estado final de la Fase 4 |
+|---|---|
+| CA-10 | **Parcialmente verificado.** Limitaciones: CV16, R-16 residual y R-16e, comandos posteriores a una copia restaurada, R-4 (§27.3) |
+| CA-11 | **Verificado respecto a los conflictos de versión** (sin escrituras). Ante un requisito inválido, los datos de negocio y la revisión global quedan intactos, pero el registro técnico del rechazo modifica la copia guardada (D-9). Esta interpretación **no** se presenta como conformidad inequívoca |
+| CA-12 | **Verificado**, con la integración en `main` y CI correctos: estado y borrador conservados ante un fallo real, ids preservados por la migración y ninguna restauración parcial (§27.3) |
+| CA-14, CA-16 | Pendientes (Fase 5 y entrega) |
+
+Las limitaciones residuales son las de §27.4.
 
