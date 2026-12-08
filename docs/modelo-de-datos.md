@@ -1858,11 +1858,38 @@ Todas son satisfactorias: **CA-14 queda verificado**. FZ4 recorre la cadena comp
 | CA-11 | Verificado respecto a los conflictos (sin escrituras). Ante un requisito inválido, el registro técnico del rechazo modifica la copia guardada sin alterar los datos de negocio (D-9): **no se presenta como conformidad inequívoca** |
 | CA-12 | Verificado (Fases 4.5 y 4.6) |
 | CA-14 | **Verificado** (§32.2) |
-| CA-16 | **Pendiente:** compartir el repositorio, la URL de vista previa y la entrega (fuera de esta fase) |
+| CA-16 | **Pendiente:** el README está completo (Fase 6.1.1); faltan el despliegue con una URL de vista previa que funcione y compartir el repositorio |
 
 ### 32.4 Limitaciones residuales
 
 - Las de §27.4: R-4, R-16 residual, R-16e, CV16, el arranque con el reloj atrasado (R-23), la pérdida de borradores al cerrar la pestaña, que una restauración no se puede deshacer y el límite de unos 5 MB.
 - La conciliación no puede contrastar registros sin historial ni la parte anterior al primer evento de un registro con historial parcial (§29.5).
 - El CSV usa «;» como separador. El apóstrofo que neutraliza fórmulas queda visible, y la app no controla lo que pase con el archivo después de descargarlo (§31.4).
+
+## 33. Aclaración de Kodarvia sobre permisos y validación final (Fase 6.1.1)
+
+**Aclaración recibida, en resumen:** no hace falta un circuito asincrónico de solicitudes entre usuarios, porque la app funciona en local con perfiles de demo. El motor debe validar los permisos según el perfil activo. Si Operación intenta pasar una organización a Finalizado o hacer una corrección crítica, la acción se rechaza y requiere el perfil Revisor para confirmarla, dejando el registro en el historial de movimientos. La aclaración no define «corrección crítica» y no pide eliminar el circuito de solicitudes.
+
+**Conclusión: B.** El circuito actual es compatible con la aclaración. Añade un paso que la aclaración no exige (Operación crea la solicitud antes de que el Revisor la confirme), pero no contradice ningún requisito. Además sostiene requisitos del briefing: CA-13 pide que una corrección autorizada cree un ajuste vinculado, y la separación entre creador y revisor es la de CA-15. No es asincrónico ni depende de otros usuarios ni servicios: la solicitud queda en el mismo navegador y la decide quien entra como Revisor. No requiere cambios.
+
+| Comprobación | Código | Pruebas |
+|---|---|---|
+| Operación no puede pasar directamente a Finalizado | `validarEstructuraComando` («Finalizado requiere solicitud autorizada», `src/lib/validacion.ts`); `REGLAS_SOLICITUDES`: el cierre es la única vía (`src/motor/reglasSolicitudes.ts`) | S4, EC7 |
+| Operación no puede confirmar una corrección crítica (ajuste de una organización finalizada) | `RECHAZO_FINALIZADA` en `editar-organizacion` (`src/motor/reglasOrganizaciones.ts`); `decidir-solicitud` solo para el Revisor (`PERFIL_POR_COMANDO`, `src/config/permisos.ts`) | SL14, SL17, SO17 |
+| El Revisor confirma los cierres y ajustes autorizados | `decidirSolicitud`: al aprobar se vuelven a comprobar todas las condiciones y se aplica en una sola operación | SL11, SL14, SO14, SO17, CASO C |
+| El Auditor no modifica datos | `PERFIL_POR_COMANDO` excluye al Auditor de todo comando | SL17, G1, R2m, CI-6 |
+| Permisos en el motor, sin depender de los botones | `motor.ts`: comprobación del perfil del actor antes de aplicar cualquier regla | SL17, G1, R2m, CI-6, RS38 |
+| Historial de toda operación confirmada | `decidirSolicitud`: un evento sobre la solicitud y otro sobre la organización, con `solicitudId` y el motivo de la solicitud (R-2) | SL11, SL14, historial (HM) |
+| Separación entre creador y revisor | «Quien creó la solicitud no puede decidirla» (`reglasSolicitudes.ts`) | SL16 |
+| Funcionamiento enteramente local | `localStorage` en una única clave; sin red ni servicios externos (§2, §26) | Toda la batería (CI) |
+
+**Interpretación propia, no confirmada por Kodarvia:** se trata como «corrección crítica» el ajuste de una organización finalizada. Las demás correcciones de datos de una organización no finalizada las hace Operación directamente o mediante una solicitud de corrección.
+
+**Decisiones de la Fase 6.1.1:**
+- CA-10 mantiene sus limitaciones documentadas.
+- CA-11 mantiene la reserva sobre el registro guardado de los rechazos.
+- CA-14 sigue verificado.
+- CA-16 sigue pendiente hasta desplegar la app, validar la URL y compartir el repositorio.
+- R-4 no tendrá protección adicional entre pestañas: la demo admite una sola sesión de edición.
+- La plataforma propuesta para el despliegue posterior, todavía no autorizado, es Vercel.
 

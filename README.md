@@ -4,34 +4,60 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fases 4 y 5 integradas en `main` (Fases 4.6 y 5.4).** La demostración local es funcional de punta a punta para los tres perfiles.
-- conflictos de versión sin escrituras (4.1);
-- idempotencia y recuperación (R-8, R-16-1, R-16-3, R-23; 4.2);
-- migración automática de v1 a v2 (4.3);
-- copias de seguridad JSON con restauración validada, confirmada y atómica, y confirmación antes de abandonar operaciones cuyo guardado falló (4.4);
-- validación integral sin defectos (4.5).
+**Estado.** Las cinco fases oficiales están desarrolladas e integradas en `main`, y GitHub Actions comprueba en cada push la compilación y las **829 pruebas** (todas superadas en el último CI de `main`). **La entrega a Kodarvia no está completada:** falta CA-16 (despliegue con una URL de vista previa que funcione y repositorio compartido con Kodarvia). El detalle técnico está en `docs/modelo-de-datos.md`, secciones 1 a 33, y los criterios oficiales en `docs/criterios-de-aceptacion.md`.
 
-En la Fase 5, la Fase 5.1 añade el motor de conciliación (`src/lib/conciliacion.ts`). Es lógica pura, sin interfaz, que reconstruye los totales desde los registros y su historial y detalla las diferencias con los resúmenes, los filtros y las fichas. La Fase 5.2 añade el panel «Conciliación» (Resumen general → Conciliación). Es de solo consulta y lo pueden usar los tres perfiles. Compara lo recalculado con lo que muestra cada vista, respeta los filtros vigentes y distingue tres resultados: diferencias, cobertura completa y cobertura parcial. La Fase 5.3 añade «Descargar CSV de lo que ves» en el pizarrón y en las archivadas. Cualquier perfil puede descargar exactamente las organizaciones del filtro vigente, con UTF-8, «;», protección contra fórmulas y conciliación fila a fila con los registros. La Fase 5.4 corrigió la estructura del CSV, la neutralización de fórmulas y el color de la advertencia de Copias, y validó CA-14 de forma integral y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 32; criterios oficiales en `docs/criterios-de-aceptacion.md`.
+| Fase | Contenido | Estado |
+|---|---|---|
+| 1 | Modelo de datos, reglas, permisos y validación | Integrada |
+| 2 | Motor de reglas, historial, semilla sintética y persistencia | Integrada |
+| 3 | Interfaz completa para los tres perfiles | Integrada |
+| 4 | Conflictos sin escrituras, idempotencia y recuperación, migración v1 → v2, copias y restauración | Integrada |
+| 5 | Conciliación (motor y panel) y exportación CSV | Integrada |
 
-## Estado de la Fase 3
+## Funcionalidades
 
-| Subfase | Contenido |
+- **Acceso local de demostración:** una clave pública y un perfil a elegir (Operación, Revisor o Auditor). No es autenticación real.
+- **Organizaciones:**
+  - pizarrón por etapas con búsqueda y filtros combinados por etapa y tipo;
+  - resumen general y lista «Sin contacto», según los límites de cada etapa;
+  - ficha de cada organización;
+  - alta, edición, cambio de etapa, registro de contacto con un clic y archivo, con confirmación.
+- **Propuestas comerciales:** creación, decisión del Revisor y nuevas revisiones vinculadas tras un rechazo, conservando las decisiones históricas.
+- **Solicitudes:**
+  - correcciones de datos;
+  - ajustes de organizaciones finalizadas;
+  - cierres, que son la única vía hacia Finalizado.
+
+  Las pide Operación y las aprueba o rechaza un Revisor distinto de quien las pidió.
+- **Historial de movimientos:** por organización, tipo de registro y período. Toda operación confirmada deja su movimiento.
+- **Robustez:**
+  - un mismo comando no tiene dos efectos y un conflicto de versión no escribe nada;
+  - un guardado fallido conserva el borrador y se puede reintentar con el mismo identificador;
+  - pide confirmación antes de abandonar una operación cuyo guardado falló;
+  - migra automáticamente los datos del formato anterior (v1).
+- **Copias de seguridad y restauración:** descarga de una copia JSON de los datos confirmados (cualquier perfil). Restauración validada, confirmada y con una sola escritura, solo para Operación, también desde una copia local dañada.
+- **Conciliación:** panel de solo consulta, para los tres perfiles, que recalcula los totales desde los registros y su historial y los compara con lo que muestran el resumen, el pizarrón, las archivadas y las fichas.
+- **Exportación CSV:** descarga de las organizaciones del filtro vigente (activas o archivadas) para los tres perfiles, conciliada fila a fila con los registros.
+
+## Perfiles y permisos (demo local)
+
+Los perfiles son locales y de demostración: se eligen al entrar, sin verificar la identidad, y **no son seguridad real**. No hay comunicación entre usuarios ni servicios externos. Una solicitud que crea Operación queda guardada en este navegador, y la decide quien entra después como Revisor en ese mismo navegador.
+
+| Perfil | Puede |
 |---|---|
-| 3.1 | Inicialización de la agenda y conexión del motor con React |
-| 3.2 | Acceso local con clave de demostración y perfiles Operación, Revisor y Auditor |
-| 3.3 | Creación, edición, consulta y archivo de organizaciones |
-| 3.4 | Cambio de etapa, registro de contacto con un clic y calendario de Montevideo |
-| 3.5 | Propuestas comerciales, decisiones y revisiones vinculadas |
-| 3.6 | Correcciones, ajustes, cierres y su aprobación por el Revisor |
-| 3.7 | Buscador, filtros combinados, resumen general y organizaciones archivadas |
-| 3.8 | Historial de movimientos por registro y período |
-| 3.9 | Auditoría funcional y de accesibilidad; «Contacto registrado hoy» y aviso de solicitud equivalente (solo interfaz) |
+| Operación | Gestionar organizaciones, contactos, propuestas y nuevas revisiones; pedir correcciones, ajustes y cierres; restaurar copias |
+| Revisor | Registrar las decisiones comerciales y aprobar o rechazar solicitudes (nunca las propias) |
+| Auditor | Consultar todo, descargar copias y CSV y usar la conciliación, sin modificar datos |
 
-**Qué se puede hacer.** Entrar con la clave y un perfil; ver el pizarrón por etapas, el resumen general y «Sin contacto»; buscar y filtrar (etapa y tipo, combinados); abrir la ficha de cada organización. Operación crea, edita y archiva organizaciones, cambia etapas, registra contactos, crea propuestas y nuevas revisiones tras un rechazo y pide correcciones, ajustes y cierres. El Revisor registra las decisiones comerciales y aprueba o rechaza las solicitudes (nunca las propias). El Auditor consulta todo sin poder escribir. Todos consultan las archivadas y el historial de movimientos (por organización, tipo de registro y período).
+El motor de reglas aplica los permisos según el perfil activo, también si se lo invoca sin pasar por los botones. Kodarvia aclaró que, si Operación intenta pasar una organización a Finalizado o hacer una corrección crítica, la acción debe rechazarse y requerir el perfil Revisor para confirmarla, con su registro en el historial de movimientos. La implementación lo cumple así:
 
-**Pruebas y compilación (Fase 3.10, instalación limpia).** `npm ci`, 557 pruebas superadas (0 fallidas, 0 omitidas, 0 pendientes, 0 marcadas como fallo esperado), `tsc -b` sin errores y `npm run build` correcto.
+- Operación no puede pasar directamente a Finalizado ni editar una organización finalizada: el motor lo rechaza.
+- Para eso, Operación crea una solicitud de cierre o de ajuste, que un Revisor distinto aprueba.
+- Al aprobarla, el cambio se aplica con su movimiento en el historial, vinculado a la solicitud y con su motivo.
 
-**Matriz de aceptación (16 criterios oficiales, cierre de la Fase 5).**
+Lo que esta implementación trata como «corrección crítica» es el ajuste de una organización finalizada; la aclaración no lo define. Detalle en `docs/modelo-de-datos.md` §33.
+
+**Matriz de aceptación (16 criterios oficiales).**
 
 | Criterio | Estado |
 |---|---|
@@ -42,15 +68,19 @@ En la Fase 5, la Fase 5.1 añade el motor de conciliación (`src/lib/conciliacio
 | CA-13 | Verificado |
 | CA-14 | **Verificado** (Fase 5.4): conciliación de registros, historial, fichas y resúmenes; filtros, pantalla y CSV; «Sin datos» (`docs/modelo-de-datos.md` §32) |
 | CA-15 | Verificado |
-| CA-16 | **Pendiente:** repositorio compartido con Kodarvia y URL de vista previa, que no son parte de esta fase |
+| CA-16 | **Pendiente:** el README está completo, pero falta desplegar la app con una URL de vista previa que funcione y compartir el repositorio con Kodarvia |
 
 **El encargo de Kodarvia no está completado.**
 
-**Riesgos abiertos.** Las escrituras técnicas ante conflictos de revisión están corregidas en la Fase 4.1, y R-8 (reintento de contacto después de medianoche) está resuelto dentro de la sesión en la Fase 4.2; ambas están integradas en `main` desde la Fase 4.6. R-16 (fallo al persistir un rechazo técnico) está **mitigado parcialmente**: los rechazos pendientes se guardan con la siguiente operación que se guarde bien, y hay un aviso al salir de la página. Si se pierde la memoria de la sesión sin ningún guardado correcto, ese rechazo no se puede recuperar (riesgo residual R-16e). Tras recargar, un conflicto no guardado se vuelve a evaluar (limitación documentada de CV16). R-23: si el reloj del dispositivo retrocede por debajo de una fecha ya confirmada, la operación ya no se rechaza. Queda en espera, sin escribir nada, con el aviso «La fecha del dispositivo no coincide con los datos guardados…», y se reintenta cuando se corrige la hora; está resuelto en los escenarios probados. El reintento de un contacto cuyo guardado falló (R-8) también se conserva si el reloj retrocede antes de reintentarlo. Quedan límites al arrancar con el reloj atrasado y con comandos nuevos fechados con el reloj atrasado (`docs/modelo-de-datos.md`, 24.7 y 24.8). R-20 y R-22 están resueltos solo en la interfaz, no en el motor.
+**Riesgos abiertos.** Los conflictos de revisión no escriben nada (Fase 4.1) y R-8 (reintento de un contacto después de medianoche) está resuelto dentro de la sesión (Fase 4.2). R-16 (fallo al persistir un rechazo técnico) está **mitigado parcialmente**: los rechazos pendientes se guardan con la siguiente operación que se guarde bien, y hay un aviso al salir de la página. Si se pierde la memoria de la sesión sin ningún guardado correcto, ese rechazo no se puede recuperar (riesgo residual R-16e). Tras recargar, un conflicto no guardado se vuelve a evaluar (limitación documentada de CV16). R-23: si el reloj del dispositivo retrocede por debajo de una fecha ya confirmada, la operación ya no se rechaza. Queda en espera, sin escribir nada, con el aviso «La fecha del dispositivo no coincide con los datos guardados…», y se reintenta cuando se corrige la hora; está resuelto en los escenarios probados. El reintento de un contacto cuyo guardado falló (R-8) también se conserva si el reloj retrocede antes de reintentarlo. Quedan límites al arrancar con el reloj atrasado y con comandos nuevos fechados con el reloj atrasado (`docs/modelo-de-datos.md`, 24.7 y 24.8). R-20 y R-22 están resueltos solo en la interfaz, no en el motor.
 
-**Limitaciones de la demostración local.** Sin autenticación real: la clave es pública y el perfil se elige libremente (R-18). Una sola sesión de edición: varias pestañas pueden sobrescribirse (R-4). La base histórica de la semilla es sintética y los datos iniciales no tienen evento de alta (R-14). El motivo de una decisión comercial es opcional, conforme al modelo (R-21). Los datos viven solo en este navegador.
+**Limitaciones de la demostración local.**
+- **Acceso:** no hay autenticación real; la clave es pública y el perfil se elige libremente (R-18).
+- **Una sola sesión de edición:** dos pestañas abiertas a la vez pueden sobrescribirse. Es una limitación aceptada del alcance de la demo y no hay sincronización entre pestañas (R-4).
+- **Historial de la semilla:** es sintético, y los datos iniciales no tienen evento de alta (R-14).
+- **Decisiones comerciales:** su motivo es opcional, conforme al modelo (R-21).
 
-**Copias de seguridad (Fase 4.4).** «Resumen general» → «Copias de seguridad»:
+**Copias de seguridad y restauración (Fase 4.4).** «Resumen general» → «Copias de seguridad»:
 
 - **Obtener:** cualquier perfil descarga `agenda-comuna-copia-AAAA-MM-DD-HHMMSS.json` con todos los datos confirmados (también las archivadas, el historial, los comandos aplicados y los rechazos registrados). No incluye claves ni sesión y no escribe nada.
 - **Restaurar:** solo Operación, y la agenda lo comprueba también al ejecutar. Se admiten copias v2 y v1 (v1 se migra con la migración existente). Elegir el archivo solo lo valida; nada cambia hasta marcar la confirmación y pulsar «Restaurar esta copia». Hay una sola escritura en `agenda-comuna:estado`, y si falla, lo anterior queda intacto y se puede reintentar.
@@ -76,9 +106,31 @@ Al abrir la app se pide una clave y un perfil.
 - **Perfil:** se elige al entrar (Operación, Revisor o Auditor). Para cambiarlo, «Cerrar sesión» y volver a entrar.
 - La sesión vive solo en memoria: al recargar la página hay que volver a escribir la clave. Cerrar sesión o recargar **no borra** los datos guardados ni vuelve a generar la semilla.
 
+## Datos sintéticos, almacenamiento y reinicio de la demo
+
+**Dónde viven los datos.** Solo en el `localStorage` del navegador de cada visitante, en una única clave: `agenda-comuna:estado`. No hay servidor: cada navegador, y cada dispositivo, tiene sus propios datos, que no se comparten. Esto vale también para una futura URL de vista previa.
+
+**Cuándo se generan.** La primera vez que se entra con la clave y no existe todavía esa clave de almacenamiento, la app genera la semilla, la valida y la guarda una sola vez. Antes de entrar no se escribe nada. Si la clave ya existe, se usa tal cual: nunca se vuelve a sembrar sola. Si contiene datos dañados, la app avisa sin borrarlos, y Operación puede restaurar una copia JSON.
+
+**Qué contienen.** Todos los datos son ficticios (los nombres de las organizaciones llevan «(ejemplo)»):
+- **10 organizaciones** del catálogo del briefing, con etapas, tipos, localidades y roles de contacto;
+- **3 propuestas comerciales**;
+- **3 solicitudes**;
+- un **historial sintético** de 6 comandos: 5 aplicados, con sus movimientos, y 1 rechazado, registrado como antecedente técnico.
+
+Las fechas se calculan una sola vez, respecto del día en que se generan: por ejemplo, contactos de hace pocos días o de hace varias semanas, para que aparezcan casos «Sin contacto». Una vez guardadas no cambian.
+
+**Dónde se definen.** En `src/semilla/semilla.ts`, que genera los datos y su historial con el motor real, y en `src/semilla/inicializacion.ts`, que decide cuándo se siembra. Cambiar esos datos es cambiar el código; no están en ningún archivo externo.
+
+**Reiniciar la demo voluntariamente.** Antes, descargá una copia JSON (Resumen general → Copias de seguridad → «Descargar copia JSON»), porque el reinicio **borra todos los datos de la agenda en ese navegador**. Después, elimina solo la clave propia desde las herramientas de desarrollo del navegador:
+- en **Application/Almacenamiento → Local Storage**, borra la entrada `agenda-comuna:estado`;
+- o en la consola: `localStorage.removeItem("agenda-comuna:estado")`.
+
+No uses `localStorage.clear()`, porque borraría también los datos de otros sitios servidos desde el mismo origen. Al recargar y volver a entrar se genera una semilla nueva, con fechas calculadas desde ese día.
+
 ## Ejecutar en local
 
-Requiere Node.js 18 o superior.
+Probado con Node.js 22, la versión que usa GitHub Actions. Vite 5 necesita como mínimo Node 18.
 
 ```bash
 npm install
