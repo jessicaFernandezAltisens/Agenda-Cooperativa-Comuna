@@ -38,7 +38,14 @@ export function EstadoArranque({ fase, onReintentar }: Props) {
           texto:
             "No se pudieron guardar los datos iniciales en este navegador, así que no cargamos nada a medias. Probá de nuevo; si sigue pasando, revisá que el navegador permita guardar datos de este sitio.",
         }
-      : MENSAJES[fase.motivo];
+      : fase.fase === "fallo-migracion"
+        ? {
+            // Fase 4.3: la copia v1 sigue guardada tal cual; reintentar vuelve a leerla y validarla.
+            titulo: "No pudimos actualizar los datos guardados",
+            texto: `Los datos de este navegador están en el formato anterior y no pudimos guardarlos actualizados, así que no cargamos nada a medias. ${NO_TOCAMOS} Probá de nuevo; si sigue pasando, revisá que el navegador permita guardar datos de este sitio.`,
+          }
+        : MENSAJES[fase.motivo];
+  const reintentable = fase.fase === "fallo-guardado" || fase.fase === "fallo-migracion";
   return (
     <section role="alert" aria-labelledby="titulo-arranque" className="hoja max-w-2xl">
       <span aria-hidden="true" className="chincheta" />
@@ -47,7 +54,7 @@ export function EstadoArranque({ fase, onReintentar }: Props) {
           {titulo}
         </h2>
         <p>{texto}</p>
-        {fase.fase === "fallo-guardado" && (
+        {reintentable && (
           <div>
             <button type="button" className="boton boton-primario" onClick={onReintentar}>
               Probar de nuevo

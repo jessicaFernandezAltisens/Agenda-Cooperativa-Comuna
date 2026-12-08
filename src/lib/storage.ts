@@ -5,9 +5,11 @@
  * - Ninguna copia se da por válida solo por su schemaVersion: se valida entera (lib/validacion.ts).
  * - Una copia inválida, desconocida o pendiente de migración NO se sustituye por un estado vacío
  *   ni se sobrescribe.
- * - Migración v1 → v2 y restauración: reservadas para su fase.
+ * - Migración v1 → v2 (Fase 4.3): `guardarMigracion`, una sola escritura que solo reemplaza la copia v1 válida de la
+ *   que se derivó la candidata. Restauración: reservada para su fase.
  */
-import { hoyEnReferencia, validarV1, validarV2 } from "@/lib/validacion";
+import { migrarV1aV2 } from "@/lib/migracion";
+import { hoyEnReferencia, iguales, validarV1, validarV2 } from "@/lib/validacion";
 import type {
   LecturaPersistencia,
   PersistenciaV1,
@@ -79,6 +81,29 @@ export function guardarEstado(estado: PersistenciaV2, hoy: string = hoyEnReferen
   if (!r.ok) return { ok: false, motivo: "estado-invalido", detalle: `${r.motivo}: ${r.detalle}` };
   try {
     window.localStorage.setItem(CLAVE_PERSISTENCIA, JSON.stringify(estado));
+    return { ok: true };
+  } catch {
+    return { ok: false, motivo: "error-almacenamiento", detalle: "El navegador no permitió guardar." };
+  }
+}
+
+/**
+ * Fase 4.3 · Escritura ÚNICA de una migración v1 → v2. Antes de escribir vuelve a leer la clave y exige que:
+ * (1) siga conteniendo una copia v1 VÁLIDA, (2) la candidata sea exactamente su transformación determinista y
+ * (3) la candidata sea una copia v2 válida. Si algo no se cumple, no escribe nada (la copia v1 queda intacta).
+ */
+export function guardarMigracion(candidata: PersistenciaV2, hoy: string = hoyEnReferencia()): ResultadoEscritura {
+  const actual = leerEstado(hoy);
+  if (actual.estado !== "pendiente-migracion") {
+    return { ok: false, motivo: "copia-protegida", detalle: `Copia ${actual.estado}: no es una copia v1 para migrar.` };
+  }
+  if (!iguales(migrarV1aV2(actual.datos), candidata)) {
+    return { ok: false, motivo: "copia-protegida", detalle: "La copia guardada cambió: la candidata no corresponde a ella." };
+  }
+  const r = validarV2(candidata, hoy);
+  if (!r.ok) return { ok: false, motivo: "estado-invalido", detalle: `${r.motivo}: ${r.detalle}` };
+  try {
+    window.localStorage.setItem(CLAVE_PERSISTENCIA, JSON.stringify(candidata));
     return { ok: true };
   } catch {
     return { ok: false, motivo: "error-almacenamiento", detalle: "El navegador no permitió guardar." };

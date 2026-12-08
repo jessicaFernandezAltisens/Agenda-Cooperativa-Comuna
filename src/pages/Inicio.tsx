@@ -68,6 +68,14 @@ export function Inicio() {
           <EstadoArranque fase={fase} onReintentar={agenda.reintentar} />
         ) : (
           <CalendarioProvider>
+            {fase.origen === "migrado" && (
+              // Fase 4.3: actualización correcta, informada solo después de guardar la copia v2.
+              <p role="status" data-datos-migrados className="mb-6 rounded-md border-2 border-carbon bg-cielo-claro px-4 py-3 text-sm">
+                <strong className="font-semibold">Actualizamos los datos guardados al formato nuevo.</strong> Se conservaron
+                todas las organizaciones, propuestas y solicitudes, con sus identificadores, versiones, importes, fechas y
+                decisiones. El historial de movimientos empieza desde ahora.
+              </p>
+            )}
             <Panel estado={fase.estado} />
           </CalendarioProvider>
         )}

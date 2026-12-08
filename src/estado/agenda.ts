@@ -23,8 +23,10 @@ export type MotivoNoUtilizable = "invalida" | "formato-desconocido" | "pendiente
 /** Fase de arranque de la agenda. Solo «lista» tiene estado confirmado y motor operativo. */
 export type FaseAgenda =
   | { readonly fase: "iniciando" }
-  | { readonly fase: "lista"; readonly estado: Readonly<PersistenciaV2>; readonly origen: "sembrado" | "existente" }
+  | { readonly fase: "lista"; readonly estado: Readonly<PersistenciaV2>; readonly origen: "sembrado" | "existente" | "migrado" }
   | { readonly fase: "fallo-guardado"; readonly detalle: string }
+  /** Fase 4.3: la copia v1 no se pudo guardar migrada. Sigue intacta; se puede reintentar. */
+  | { readonly fase: "fallo-migracion"; readonly detalle: string }
   | { readonly fase: "no-utilizable"; readonly motivo: MotivoNoUtilizable };
 
 export interface Agenda {
@@ -82,6 +84,8 @@ export function crearAgenda(opciones: OpcionesAgenda = {}): Agenda {
   function cargar(): void {
     const r = inicializarAlmacen(adaptador, reloj);
     if (r.estado === "fallo-guardado") return cambiar({ fase: "fallo-guardado", detalle: r.detalle });
+    // Fase 4.3: sin copia v2 confirmada no se crea el motor.
+    if (r.estado === "fallo-migracion") return cambiar({ fase: "fallo-migracion", detalle: r.detalle });
     if (r.estado === "no-utilizable") return cambiar({ fase: "no-utilizable", motivo: r.lectura });
     const nuevo = crearMotor({ adaptador, reloj, generarIdEvento: opciones.generarIdEvento });
     const estado = nuevo.estado();

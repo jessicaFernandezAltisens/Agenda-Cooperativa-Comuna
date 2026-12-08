@@ -259,10 +259,19 @@ describe("Fase 2.6 · Inicialización con la clave agenda-comuna:estado", () => 
   });
 
   it("SE21. datos inválidos, truncados, desconocidos o v1: ni se sobrescriben ni se regenera la semilla", () => {
-    const casos = [JSON.stringify(copiaV2()).slice(0, 80), JSON.stringify({ ...copiaV2(), organizaciones: "x" }), JSON.stringify({ schemaVersion: 9 }), JSON.stringify(copiaV1())];
-    const lecturas = casos.map((texto) => {
+    // Fase 4.3: una copia v1 VÁLIDA ya no queda «pendiente»: con el adaptador real se migra (tests/migracion.test.ts).
+    // Aquí se conserva la comprobación con un adaptador SIN migración, que la deja intacta como antes.
+    const sinMigracion = { leer: adaptadorLocalStorage.leer, guardar: adaptadorLocalStorage.guardar };
+    const casos: [string, boolean][] = [
+      [JSON.stringify(copiaV2()).slice(0, 80), true],
+      [JSON.stringify({ ...copiaV2(), organizaciones: "x" }), true],
+      [JSON.stringify({ schemaVersion: 9 }), true],
+      [JSON.stringify(copiaV1()), false],
+      [JSON.stringify({ ...copiaV1(), organizaciones: "x" }), true], // v1 inválida: tampoco con el adaptador real
+    ];
+    const lecturas = casos.map(([texto, real]) => {
       almacen.set(CLAVE_PERSISTENCIA, texto);
-      const r = iniciar();
+      const r = real ? iniciar() : inicializarAlmacen(sinMigracion, RELOJ);
       expect(almacen.get(CLAVE_PERSISTENCIA)).toBe(texto);
       return r;
     });
@@ -271,6 +280,7 @@ describe("Fase 2.6 · Inicialización con la clave agenda-comuna:estado", () => 
       ["no-utilizable", "invalida"],
       ["no-utilizable", "formato-desconocido"],
       ["no-utilizable", "pendiente-migracion"],
+      ["no-utilizable", "invalida"],
     ]);
     expect(escrituras).toBe(0);
   });

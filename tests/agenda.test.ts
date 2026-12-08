@@ -2,6 +2,7 @@
  * Fase 3.1 · Agenda: inicialización y conexión del motor, sin React (entorno Node).
  * localStorage simulado con escrituras contadas y fallos forzables; reloj fijo; semilla real.
  */
+import { adaptadorLocalStorage } from "@/motor/persistencia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cantidadSinContacto, conteoPorEtapa, organizacionesActivas, organizacionesSinContacto } from "@/lib/consultas";
 import { CLAVE_PERSISTENCIA, estadoVacio } from "@/lib/storage";
@@ -87,14 +88,18 @@ describe("Fase 3.1 · Agenda: inicialización", () => {
   });
 
   it("AG4. copia inválida, desconocida o v1: sin motor operativo, sin escrituras y sin tocar los datos", () => {
-    const casos: [string, string][] = [
-      ["{\"schemaVersion\":2,\"revision\":", "invalida"],
-      [JSON.stringify({ schemaVersion: 7 }), "formato-desconocido"],
-      [JSON.stringify(copiaV1()), "pendiente-migracion"],
+    // Fase 4.3: la copia v1 VÁLIDA se migra con el adaptador real (tests/migracion.test.ts); el caso «pendiente de
+    // migración» se conserva con un adaptador sin migración. Una v1 inválida sigue intacta con el adaptador real.
+    const sinMigracion = { leer: adaptadorLocalStorage.leer, guardar: adaptadorLocalStorage.guardar };
+    const casos: [string, string, boolean][] = [
+      ["{\"schemaVersion\":2,\"revision\":", "invalida", true],
+      [JSON.stringify({ schemaVersion: 7 }), "formato-desconocido", true],
+      [JSON.stringify(copiaV1()), "pendiente-migracion", false],
+      [JSON.stringify({ ...copiaV1(), propuestas: 3 }), "invalida", true],
     ];
-    for (const [texto, motivo] of casos) {
+    for (const [texto, motivo, real] of casos) {
       almacen.set(CLAVE_PERSISTENCIA, texto);
-      const a = nueva();
+      const a = real ? nueva() : crearAgenda({ reloj: RELOJ, adaptador: sinMigracion });
       a.iniciar();
       expect(a.instantanea()).toEqual({ fase: "no-utilizable", motivo });
       expect(a.ejecutar(contactoFederacion())).toMatchObject({ estado: "no-disponible" });

@@ -4,7 +4,7 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 3 integrada definitivamente en `main` (Fases 3.10 y 3.10.1).** La demostración local es funcional de punta a punta para los tres perfiles. En la Fase 4, que está en curso y aún no se ha integrado en `main`, la Fase 4.1 ya corrige las escrituras ante conflictos de versión y la Fase 4.2 resuelve R-8 dentro de la sesión y mitiga parcialmente R-16. Siguen pendientes de la Fase 4 la migración v1 → v2 y la restauración de copias; también la Fase 5 (exportación CSV/JSON y conciliación) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 24; criterios oficiales en `docs/criterios-de-aceptacion.md`.
+**Estado: Fase 3 integrada definitivamente en `main` (Fases 3.10 y 3.10.1).** La demostración local es funcional de punta a punta para los tres perfiles. En la Fase 4, que está en curso y aún no se ha integrado en `main`, la Fase 4.1 ya corrige las escrituras ante conflictos de versión y la Fase 4.2 resuelve R-8 dentro de la sesión y mitiga parcialmente R-16, y la Fase 4.3 migra automáticamente una copia v1 válida a v2 al entrar (una sola escritura, sin perder datos; una copia inválida o desconocida se conserva intacta). Sigue pendiente de la Fase 4 la restauración de copias; también la Fase 5 (exportación CSV/JSON y conciliación) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 25; criterios oficiales en `docs/criterios-de-aceptacion.md`.
 
 ## Estado de la Fase 3
 
@@ -83,6 +83,7 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     │   └── app.ts                 # zona horaria de referencia (America/Montevideo)
     ├── lib/
     │   ├── storage.ts             # lectura clasificada y escritura protegida de la clave única
+    │   ├── migracion.ts           # transformación v1 → v2 (Fase 4.3)
     │   ├── validacion.ts          # validación de integridad de copias v1/v2
     │   ├── seguimiento.ts         # días sin contacto y marca «Sin contacto» (calculados)
     │   ├── foco.ts                # retorno del foco al cerrar un panel (Fase 3.9)

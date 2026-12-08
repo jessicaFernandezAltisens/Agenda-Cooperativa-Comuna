@@ -497,7 +497,9 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 4.2 · R-23, retroceso del reloj (`tests/reloj.test.tsx`: detección, resultado no definitivo, recuperación, errores reales, interfaz y arranque): RL1–RL21, más RL2b y RL20b | 23 |
 | **Subtotal hasta R-23** | **652** |
 | Fase 4.2 · Compatibilidad R-8 + R-23 (`tests/reloj.test.tsx`: reintento de un contacto cuyo guardado falló, con el reloj atrasado): RR1–RR17 | 17 |
-| **Total** | **669**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 4.2** | **669** |
+| Fase 4.3 · Migración v1 → v2 (`tests/migracion.test.tsx`: conservación, rechazos, escritura única, fallo y reintento, arranque e interfaz): MG1–MG35 y MG27b | 36 |
+| **Total** | **705**, sin fallos esperados, omitidas ni pendientes |
 
 Fase 3.9: se adaptó una comprobación anterior. OU12 buscaba el texto «requiere una revisión» en el aviso de Finalizado; el texto se desambiguó (podía confundirse con una revisión comercial) y ahora dice «requiere una solicitud de ajuste que apruebe un Revisor»; OU12 comprueba lo mismo con el texto nuevo. Pruebas de control: 15 regresiones introducidas a propósito (sin «Contacto registrado hoy», sin el guardián del clic, «ya hoy» que tapa el reintento, sin control de duplicado al continuar o al confirmar, reintentos bloqueados, sin normalizar espacios, partida ignorada, rechazadas contadas como pendientes, comparación que nunca coincide, sin retorno del foco, sin Escape en propuestas, sin foco tras cancelar el alta, jerarquía de títulos del panel del Revisor, texto ambiguo de Finalizado); todas hicieron fallar al menos una prueba. El guardián del clic no se detectaba al principio (el botón desactivado no tiene acción) y se añadió AU2b, que cubre el único caso en que actúa: pasada la medianoche, antes del siguiente aviso del calendario.
 
@@ -1277,4 +1279,110 @@ Hay tres mutaciones equivalentes, que se mantienen como defensa explícita:
 La salvaguarda adicional del paso 10 es una mutación equivalente, porque la copia resultante ya es inválida con la fecha real. Se mantiene como defensa explícita.
 
 **Siguen documentados:** el arranque con el reloj atrasado (corregir la fecha y recargar), los contactos nuevos iniciados con una fecha incorrecta (deben volver a registrarse), R-16e, R-4, CV16 y la pérdida de lo que nunca se guardó. CA-10 y CA-12 siguen **parcialmente verificados**.
+
+## 25. Migración de datos v1 → v2 (Fase 4.3)
+
+### 25.1 Diagnóstico previo
+
+- **Ya existía:**
+  - el tipo `PersistenciaV1`;
+  - `validarV1`, que valida las mismas entidades que v2 con la misma función `validarEntidades`;
+  - `leerEstado`, que clasifica una v1 válida como `pendiente-migracion` y una inválida como `invalida`.
+- **Comportamiento anterior:** una copia v1 quedaba «no utilizable», con el mensaje «versión anterior» y sin escrituras.
+- **Compatibilidad con el v2 vigente:** sin incompatibilidades.
+  - Con 0 comandos aplicados se admite cualquier revisión global ≥ 0, así que `revision: 1` es válida. El siguiente comando lleva la revisión 2 y la secuencia queda coherente.
+  - El primer evento de un registro migrado parte de su versión actual, porque no se compara con nada anterior.
+  - `antecedentesRechazados` es obligatorio en v2 y se inicializa vacío.
+- `guardarEstado` (escritura protegida) se niega a sobrescribir una copia v1, así que hacía falta una escritura de migración específica.
+
+### 25.2 Formatos y transformación
+
+- **v1 admitido:** `{ schemaVersion: 1, organizaciones, propuestas, solicitudes }`. Son las mismas entidades que v2, sin eventos ni comandos, y se validan con `validarV1`. Cualquier otra clave, valor o referencia hace la copia `invalida`.
+- **Transformación** (`src/lib/migracion.ts`, `migrarV1aV2`):
+  - Es pura y determinista.
+  - Copia en profundidad las tres colecciones sin cambiar nada: ids, referencias, versiones individuales, importes, fechas, etapas, archivo, revisiones y decisiones de propuestas, y solicitudes.
+  - Añade `schemaVersion: 2`, `revision: 1`, `eventos: []`, `comandosAplicados: []` y `antecedentesRechazados: []`.
+  - No inventa eventos, comandos ni antecedentes, no recalcula datos y no modifica el objeto original.
+- **v2 resultante:** exactamente esas ocho claves (MG17).
+
+### 25.3 Secuencia de validación y persistencia
+
+`inicializarAlmacen` sigue esta secuencia:
+
+1. Leer la clave única.
+2. Identificar la versión.
+3. Validar v1, ambos pasos dentro de `leerEstado`.
+4. Construir la candidata v2.
+5. Validarla entera con `validarV2`.
+6. Un solo intento de guardado con `adaptador.migrar`, que llama a `guardarMigracion`.
+7. Solo si se guarda: `migrado`, y entonces la agenda crea el motor (origen «migrado»).
+
+`guardarMigracion` vuelve a leer la clave y solo escribe si se cumplen las tres condiciones:
+
+- sigue habiendo una v1 **válida**;
+- la candidata es **exactamente** su transformación;
+- la candidata es una v2 válida.
+
+En cualquier otro caso devuelve `copia-protegida` o `estado-invalido` y no escribe nada. Así, una candidata ajena o una copia ya migrada nunca se sobrescriben.
+
+La migración ocurre al entrar, porque la agenda se inicia después del acceso local, y no hay escrituras antes. Una copia v1 con fechas incompatibles con el reloj del dispositivo ya es `invalida` al leerla: se conserva y se migra cuando se corrige el reloj (MG35).
+
+| Copia guardada | Resultado | Escrituras |
+|---|---|---|
+| Sin clave | Semilla, como antes | 1 |
+| v2 válida (también vacía) | Se carga sin migrar | 0 |
+| v1 válida (también vacía) | Se migra a v2 | 1 |
+| v1 inválida, truncada, con ids duplicados o referencias inexistentes | «No podemos usar los datos guardados», intacta | 0 |
+| Versión desconocida | «No reconocemos los datos guardados», intacta | 0 |
+| v1 válida y falla el guardado | `fallo-migracion`: «No pudimos actualizar los datos guardados» con «Probar de nuevo». La v1 queda intacta y no hay motor | 1 intento |
+
+Nunca se usa `clear()`, no se añaden claves y no se vuelve a sembrar la semilla.
+
+### 25.4 Recuperación ante fallos
+
+- «Probar de nuevo» llama a `agenda.reintentar()`, que vuelve a **leer y validar** desde cero. Si la copia cambió y ya no es válida, no se migra (MG28).
+- No hay reintentos automáticos y no se ofrece borrar datos.
+- Tras recargar, una copia ya migrada se carga como `existente`, sin repetir la migración ni escribir (MG30).
+
+### 25.5 Interfaz
+
+- Una actualización correcta muestra un aviso (`role="status"`) sobre el pizarrón: «Actualizamos los datos guardados al formato nuevo…». El historial de movimientos empieza desde la migración.
+- Se distinguen la copia inválida, la versión no compatible y el fallo de guardado, este último con reintento.
+- El mensaje «versión anterior» se conserva para un adaptador sin migración.
+- Las pruebas RX5, AG4 y SE21, que fijaban el comportamiento anterior, se adaptaron así:
+  - mantienen los casos de copia inválida y desconocida;
+  - comprueban el caso «pendiente de migración» con un adaptador sin migración;
+  - añaden una v1 inválida que sigue intacta.
+
+### 25.6 Pruebas, controles y limitaciones
+
+**Pruebas:** MG1–MG35, más MG27b para la interfaz del fallo y el reintento. Las fixtures son sintéticas y aisladas: la semilla en formato v1 y una v1 rica con una organización archivada, versiones mayores que 1, una propuesta rechazada con revisión aceptada y solicitudes pendiente y rechazada. El catálogo de la semilla no se modifica.
+
+**Controles.** Cada protección se eliminó a propósito y hizo fallar al menos una prueba:
+
+| Protección eliminada | Pruebas que fallan |
+|---|---|
+| Migración | MG1, MG12–MG17, MG24, MG25, MG27–MG32, MG34 y MG35 |
+| Copia profunda | MG18 |
+| `revision: 1` | MG13, MG17, MG24 y MG32 |
+| Comprobar que la candidata deriva de la copia actual | MG26 |
+| No crear el motor tras un fallo | MG27, MG27b y MG28 |
+| Aviso de actualización | MG27b y MG34 |
+| Reintento en la interfaz | MG27b |
+| Confirmar sin guardar | MG27–MG29 |
+| Migrar sobre copias que no son v1 | MG26 |
+
+La doble validación de la candidata, en `inicializarAlmacen` y en `guardarMigracion`, es redundante a propósito: una candidata derivada de una v1 válida siempre es v2 válida.
+
+**Limitaciones:**
+
+- El historial de movimientos de los datos migrados empieza vacío. No se reconstruyen eventos anteriores, por diseño.
+- La migración es automática al entrar: no hay confirmación previa ni copia de respaldo, porque no se permiten claves adicionales. Si el guardado falla, la v1 se conserva.
+- Varias pestañas (R-4): si otra pestaña migra o cambia la copia, `guardarMigracion` no sobrescribe (`copia-protegida`) y esta pestaña muestra el fallo.
+- Con el reloj atrasado se aplica la limitación de arranque de R-23: hay que corregir la fecha y recargar.
+
+**Criterios:**
+
+- **CA-12** sigue **parcialmente verificado**. Una migración válida conserva los ids (MG2), y una copia inválida no se restaura parcialmente al arrancar. Falta la restauración de copias (importación) y sus pruebas integrales.
+- **CA-10** sigue parcialmente verificado. CA-14 y CA-16 siguen pendientes.
 

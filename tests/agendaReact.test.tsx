@@ -8,6 +8,7 @@
  * RX5 buscaba «ningún botón salvo el selector de perfil»; ahora el encabezado tiene «Cerrar sesión», así que
  * la misma comprobación (no hay botón de reintento) se limita al contenido principal (`main button`).
  */
+import { adaptadorLocalStorage } from "@/motor/persistencia";
 import { act, StrictMode, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -120,15 +121,19 @@ describe("Fase 3.1 · Pantalla inicial conectada a la agenda", () => {
   });
 
   it("RX5. copia inválida, desconocida o v1: mensaje sin reintento, sin motor y sin tocar los datos", () => {
-    const casos: [string, string][] = [
-      ["{\"schemaVersion\":2,", "están dañados o incompletos"],
-      [JSON.stringify({ schemaVersion: 9 }), "no reconoce"],
-      [JSON.stringify(copiaV1()), "versión anterior"],
+    // Fase 4.3: la v1 VÁLIDA se migra con el adaptador real (tests/migracion.test.ts); el mensaje de «versión
+    // anterior» se conserva con un adaptador sin migración. Una v1 inválida muestra el mensaje de copia dañada.
+    const sinMigracion = { leer: adaptadorLocalStorage.leer, guardar: adaptadorLocalStorage.guardar };
+    const casos: [string, string, boolean][] = [
+      ["{\"schemaVersion\":2,", "están dañados o incompletos", true],
+      [JSON.stringify({ schemaVersion: 9 }), "no reconoce", true],
+      [JSON.stringify(copiaV1()), "versión anterior", false],
+      [JSON.stringify({ ...copiaV1(), solicitudes: null }), "están dañados o incompletos", true],
     ];
-    for (const [guardado, mensaje] of casos) {
+    for (const [guardado, mensaje, real] of casos) {
       window.localStorage.setItem(CLAVE_PERSISTENCIA, guardado);
       setItem.mockClear();
-      const agenda = crearAgenda({ reloj: RELOJ });
+      const agenda = real ? crearAgenda({ reloj: RELOJ }) : crearAgenda({ reloj: RELOJ, adaptador: sinMigracion });
       const c = montar(agenda);
       expect(c.querySelector('[role="alert"]')?.textContent).toContain(mensaje);
       expect(texto(c)).toContain("No los modificamos ni los borramos.");
