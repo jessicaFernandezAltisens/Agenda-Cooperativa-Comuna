@@ -499,7 +499,9 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 4.2 · Compatibilidad R-8 + R-23 (`tests/reloj.test.tsx`: reintento de un contacto cuyo guardado falló, con el reloj atrasado): RR1–RR17 | 17 |
 | **Subtotal hasta la Fase 4.2** | **669** |
 | Fase 4.3 · Migración v1 → v2 (`tests/migracion.test.tsx`: conservación, rechazos, escritura única, fallo y reintento, arranque e interfaz): MG1–MG35 y MG27b | 36 |
-| **Total** | **705**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 4.3** | **705** |
+| Fase 4.4 · Copias de seguridad JSON (`tests/restauracion.test.tsx`: generación, validación previa, confirmación, escritura atómica, recuperación, motor, permisos y pendientes): RS1–RS45 | 45 |
+| **Total** | **750**, sin fallos esperados, omitidas ni pendientes |
 
 Fase 3.9: se adaptó una comprobación anterior. OU12 buscaba el texto «requiere una revisión» en el aviso de Finalizado; el texto se desambiguó (podía confundirse con una revisión comercial) y ahora dice «requiere una solicitud de ajuste que apruebe un Revisor»; OU12 comprueba lo mismo con el texto nuevo. Pruebas de control: 15 regresiones introducidas a propósito (sin «Contacto registrado hoy», sin el guardián del clic, «ya hoy» que tapa el reintento, sin control de duplicado al continuar o al confirmar, reintentos bloqueados, sin normalizar espacios, partida ignorada, rechazadas contadas como pendientes, comparación que nunca coincide, sin retorno del foco, sin Escape en propuestas, sin foco tras cancelar el alta, jerarquía de títulos del panel del Revisor, texto ambiguo de Finalizado); todas hicieron fallar al menos una prueba. El guardián del clic no se detectaba al principio (el botón desactivado no tiene acción) y se añadió AU2b, que cubre el único caso en que actúa: pasada la medianoche, antes del siguiente aviso del calendario.
 
@@ -602,7 +604,7 @@ Quedan resueltos: P-1 (colección `antecedentesRechazados`), P-2 (solicitudes de
 | `iniciando` | No | «Cargando la agenda…» |
 | `lista` (`sembrado` / `existente`) | Sí, único | Pizarrón con datos confirmados |
 | `fallo-guardado` | No | Aviso y «Probar de nuevo» (`reintentar`). La clave sigue sin existir |
-| `no-utilizable` (`invalida`, `formato-desconocido`, `pendiente-migracion`) | No | Aviso, sin reintento; los datos no se tocan. La migración y la restauración llegarán en la Fase 4 |
+| `no-utilizable` (`invalida`, `formato-desconocido`, `pendiente-migracion`) | No | Aviso, sin reintento; los datos no se tocan. La migración llegó en la Fase 4.3 (§25) y la restauración de una copia de seguridad, solo para Operación, en la Fase 4.4 (§26.7) |
 
 - Sin motor, `ejecutar` devuelve `no-disponible` y no escribe nada. Los componentes no mutan entidades: el estado está congelado y no hay reglas de negocio en React.
 - Pruebas de componentes: **`jsdom`** (dependencia de desarrollo, la única nueva) para renderizar en Vitest con `react-dom/client` y el `act` de React 18.3. No entra en la compilación de la aplicación.
@@ -1385,4 +1387,142 @@ La doble validación de la candidata, en `inicializarAlmacen` y en `guardarMigra
 
 - **CA-12** sigue **parcialmente verificado**. Una migración válida conserva los ids (MG2), y una copia inválida no se restaura parcialmente al arrancar. Falta la restauración de copias (importación) y sus pruebas integrales.
 - **CA-10** sigue parcialmente verificado. CA-14 y CA-16 siguen pendientes.
+
+## 26. Copias de seguridad JSON: validación y restauración (Fase 4.4)
+
+### 26.1 Diagnóstico previo
+
+- **Lectura y validación:** `leerEstado` ya clasificaba un texto (JSON, versión, `validarV1`/`validarV2`) pero solo el de la clave propia. Se extrajo esa clasificación a `clasificarTexto` (sin cambiar su comportamiento), que ahora usan la lectura de la clave y la validación de un archivo. No hay una segunda lógica de validación ni de migración.
+- **Escrituras:** `guardarEstado` solo escribe sobre una copia inexistente o v2 válida, y `guardarMigracion` solo sobre una v1 válida. Ninguna puede reemplazar una copia dañada o desconocida, así que hacía falta una **ruta de restauración propia**. Las dos anteriores no cambian.
+- **Motor:** se crea leyendo el adaptador y guarda en memoria, por sesión, rechazos recordados (incluidos conflictos), rechazos pendientes de registro (R-16-1), reintentos de contacto (R-8), operaciones en espera por el reloj (R-23) y la última fecha compatible. **Ninguna de esas memorias es válida para otra copia**, así que una restauración no reutiliza el motor: crea uno nuevo.
+- **Agenda y React:** un solo motor por agenda; la vista se suscribe con `useSyncExternalStore`. El panel guarda en memoria la vista abierta, los filtros (que pueden apuntar a una organización) y el estado de cada operación.
+- **Permisos:** `PERFIL_POR_COMANDO` es la matriz de reglas comerciales y no se toca. Restaurar no es un comando de negocio ni genera eventos, así que su permiso vive aparte (`src/config/copias.ts`).
+- **Borradores:** viven en los formularios abiertos (alta, edición, solicitudes, propuestas, decisiones). Ninguno está en el pizarrón (allí «Registrar contacto» es un botón sin datos), y las vistas del panel son excluyentes.
+
+No se encontró ninguna incompatibilidad que exigiera ampliar el alcance.
+
+### 26.2 Formatos admitidos y generación
+
+- **Se admite:** v2 (formato vigente) y v1 válida, que se transforma con `migrarV1aV2` y se valida entera con `validarV2`. Cualquier otra versión es `formato-desconocido`.
+- **La copia generada** (`generarCopia`, `src/lib/copias.ts`) es el estado **confirmado**, con exactamente las ocho claves del formato v2 y en orden estable: `schemaVersion`, `revision`, `organizaciones` (también las archivadas), `propuestas`, `solicitudes`, `eventos`, `comandosAplicados` y `antecedentesRechazados`. Los ids, versiones, importes y fechas no se transforman.
+- **No incluye:** la clave de acceso, el perfil ni la sesión, borradores, memorias del motor ni contadores derivados. Si el objeto de origen tuviera otros campos, se descartan (RS8).
+- **Nombre:** `agenda-comuna-copia-AAAA-MM-DD-HHMMSS.json` (fecha de Montevideo, hora UTC del instante de generación).
+- **Descarga:** Blob y enlace temporal (`src/lib/descarga.ts`). No escribe en `localStorage` ni cambia el estado (RS3).
+- Si hay rechazos sin registrar u operaciones esperando reintento, se avisa de que la copia solo tiene los datos confirmados.
+
+### 26.3 Permisos (locales de demostración)
+
+| Perfil | Obtener copia | Restaurar |
+|---|---|---|
+| Operación | Sí | Sí, con confirmación explícita |
+| Revisor | Sí | No (aprobar solicitudes no da este permiso) |
+| Auditor | Sí (solo lectura) | No |
+
+La agenda comprueba el permiso en `prepararRestauracion` y otra vez en `restaurar`, con el actor sintético de la sesión. No basta con ocultar los botones: invocar la ejecución directamente con otro actor devuelve `sin-permiso` sin escrituras (RS38, RS39). Son permisos de demostración, no seguridad real: cualquiera puede elegir cualquier perfil y los datos viven en el navegador.
+
+### 26.4 Validación previa, confirmación y escritura atómica
+
+| Paso | Dónde | Escrituras |
+|---|---|---|
+| 1. Permiso del perfil | `agenda.prepararRestauracion` | 0 |
+| 2. Leer el archivo elegido (máx. 5 MB) | interfaz (`FileReader`) | 0 |
+| 3. Validar la copia original | `analizarCopia` → `clasificarTexto` → `validarV1`/`validarV2` | 0 |
+| 4. Migrar en memoria si es v1 | `migrarV1aV2` | 0 |
+| 5. Validar íntegra la candidata | `validarV2`; la candidata se congela | 0 |
+| 6. Resumen | interfaz | 0 |
+| 7. Confirmación explícita | casilla obligatoria + botón; `restaurar(…, { confirmada: true })` | 0 |
+| 8. Volver a comprobar condiciones | permiso, fase, pendientes | 0 |
+| 9. Volver a validar la candidata | `validarV2` con la fecha de **ahora** | 0 |
+| 10. Una única escritura | `adaptador.restaurar` → `guardarRestauracion` | 1 |
+| 11. Confirmar solo si se guardó | agenda | — |
+| 12. Sustituir el motor | motor nuevo leído de la copia guardada | 0 |
+| 13. Actualizar las vistas | nueva `generacion`: el panel se vuelve a montar | 0 |
+
+`guardarRestauracion` vuelve a leer la clave y exige que contenga **exactamente** el texto que tenía al revisar la copia (`textoEsperado`; `null` si no existía). Si otra pestaña u otra operación la cambió, no escribe (`datos-cambiaron`, RS26). Después vuelve a validar la candidata y hace un solo `setItem` sobre `agenda-comuna:estado`. Puede reemplazar cualquier copia (válida, dañada, desconocida o v1) porque es la vía de recuperación autorizada. No usa `clear()`, no crea claves de respaldo y no toca otras claves (RS29).
+
+Una copia inválida se rechaza **entera**: no se descartan registros defectuosos ni se restaura parcialmente. El mensaje explica el motivo (JSON truncado, versión desconocida, ids repetidos, referencias inexistentes, fechas, historial o comandos incoherentes, campos obligatorios…) y aclara que no se cambió nada.
+
+### 26.5 Sustitución del motor y del estado
+
+Tras el guardado correcto, la agenda crea un **motor nuevo** con el mismo adaptador y reloj. Lee la copia recién guardada y empieza sin memorias de sesión: rechazos y conflictos recordados, R-8, R-23 y fecha compatible (la de hoy). Al motor anterior se le quita la suscripción, de modo que ya no puede cambiar lo que se ve (RS31). La fase pasa a `lista` con `origen: "restaurado"` y una `generacion` nueva:
+
+- el panel se vuelve a montar (`key`), sin vistas, filtros ni estados de operación que apunten a registros de la copia anterior;
+- un aviso (`role="status"`, con el foco) informa del éxito con las cantidades restauradas.
+
+Los comandos aplicados de la copia siguen siendo idempotentes (RS33). Un comando recordado como conflicto en la sesión anterior se evalúa de nuevo contra la copia restaurada (RS32).
+
+### 26.6 Información pendiente
+
+- **Bloquea la restauración:** rechazos definitivos cuyo registro técnico sigue pendiente (R-16-1) y operaciones guardadas para reintentar (R-8 tras un fallo de guardado, R-23 en espera por el reloj). Se cuentan con `pendientesDeRestauracion()`, que usa `motor.operacionesEnEspera()`, un método nuevo de solo lectura.
+- La interfaz explica qué hay pendiente y no muestra el botón de restaurar. La agenda vuelve a comprobarlo al ejecutar (`bloqueada`, sin escrituras). Se resuelve completando esa operación: el rechazo se registra con la siguiente escritura correcta, el contacto o la operación en espera se reintenta. No hay escrituras automáticas para resolverlo (RS41, RS42, RS44).
+- **Borradores:** «Copias de seguridad» solo se abre desde el pizarrón, que no tiene formularios con datos escritos. Con un formulario o una ficha abiertos el acceso no está (RS41). Abrir la vista de copias, como el historial, deja el pizarrón; no hay borradores que descartar.
+
+### 26.7 Recuperación ante fallos y desde un estado no utilizable
+
+- **Fallo del guardado:** se conservan la copia anterior, el motor anterior (sigue operando, RS23) y la candidata validada (RS24). No se muestra éxito. «Probar de nuevo» vuelve a ejecutar los pasos 8 a 13, incluida la comprobación de la copia guardada y la nueva validación (RS25).
+- **Copia local inválida, desconocida o v1 no migrable:** la pantalla de arranque mantiene su aviso. Para Operación ofrece además «Restaurar una copia»; para los demás perfiles indica que hay que entrar como Operación. No se crea motor sobre la copia dañada, no se carga la semilla y la copia dañada solo se reemplaza cuando la válida se guarda bien (RS27, RS28). Antes del acceso local no hay restauración ni escrituras (RS43). No se amplía a la recuperación automática del reloj: una candidata con fechas posteriores a la fecha del dispositivo se rechaza (`fecha-invalida`).
+
+### 26.8 Interfaz
+
+Botón «Copias de seguridad» en «Resumen general» → vista con dos hojas:
+
+- **Obtener una copia:** botón «Descargar copia JSON» y confirmación con el nombre del archivo.
+- **Restaurar una copia:** selección de archivo, resultado de la validación, resumen y advertencia de sustitución, casilla de confirmación, «Restaurar esta copia», «Cancelar», fallo con «Probar de nuevo».
+
+El resumen muestra la versión de origen y la que se restaura, las cantidades de organizaciones (y archivadas), propuestas, solicitudes, movimientos del historial, comandos aplicados y rechazos registrados, la revisión global y los datos actuales.
+
+El foco va siempre al resultado de cada paso; al cancelar vuelve a la selección de archivo y si falta la confirmación, a la casilla. Todo se usa con teclado y en 360 px, con el sistema visual existente y en español rioplatense.
+
+### 26.9 Pruebas y controles
+
+**Pruebas:** RS1–RS45 (`tests/restauracion.test.tsx`). Fixtures sintéticas aisladas:
+
+- `copiaRica()`: la semilla más operaciones reales del motor en memoria (edición, cambio de nombre, archivo y un rechazo registrado);
+- una v1 con organización archivada y propuesta con decisión;
+- la copia vacía.
+
+Un envoltorio transparente de `crearMotor` permite comprobar que el motor anterior queda desconectado. Las 705 pruebas anteriores se conservan sin cambios.
+
+**Controles.** Cada protección se eliminó a propósito y hizo fallar al menos una prueba:
+
+| Protección eliminada | Pruebas que fallan |
+|---|---|
+| Permiso en la ejecución | RS38, RS39 |
+| Permiso en la preparación | RS38, RS39 |
+| Bloqueo por pendientes | RS41, RS42, RS44 |
+| Nueva validación antes de escribir | RS26 |
+| Comprobación del texto guardado (otra pestaña) | RS26 |
+| Confirmación obligatoria (agenda) | RS21 |
+| Motor nuevo (reutilizar el anterior) | RS31–RS34, RS44 |
+| Migración de una v1 | RS10, RS40 |
+| Rechazo íntegro de copias inválidas | RS13–RS18, RS45 |
+| Exportar solo los campos persistidos | RS8 |
+| Volver a montar el panel | RS30 |
+| Casilla obligatoria (interfaz) | RS21 |
+| Recuperación desde una copia dañada | RS27, RS28 |
+| Candidata congelada | RS24 |
+| No confirmar si falla el guardado | RS23–RS26 |
+| Quitar la suscripción del motor anterior | RS31 |
+| Ocultar «Restaurar» con pendientes | RS41 |
+
+La validación de la candidata en la agenda (paso 9) y en `guardarRestauracion` es redundante a propósito: si se quitan las dos a la vez, nada la sustituye; si se quita una, la otra rechaza la escritura.
+
+### 26.10 Riesgos residuales y limitaciones de localStorage
+
+- **Una sola copia y sin deshacer:** no se permiten claves de respaldo, así que restaurar reemplaza los datos sin posibilidad de volver atrás salvo con otro archivo. La interfaz recomienda descargar una copia antes.
+- **Tamaño:** `localStorage` admite unos 5 MB por sitio (según el navegador). Un archivo mayor se rechaza sin leerlo; una copia válida que no quepa da `fallo-guardado` y lo anterior queda intacto.
+- **Varias pestañas (R-4):** sin sincronización. La restauración no sobrescribe si la copia cambió desde la revisión, pero otra pestaña abierta sigue con su motor y su estado en memoria hasta recargar. Si guarda después, `guardarEstado` sobrescribe la copia restaurada con su propio estado, que es válido. Se mitiga recargando las demás pestañas; la sincronización entre pestañas está fuera del alcance.
+- **Copias v1:** se restauran con el historial vacío, como en la migración.
+- **Reloj:** una copia con fechas posteriores a la del dispositivo se rechaza; no hay recuperación automática (R-23).
+- **Privacidad:** el archivo descargado contiene todos los datos de la agenda en texto plano; protegerlo es responsabilidad de quien lo guarda.
+
+### 26.11 Criterios
+
+- **CA-12:** con esta fase queda **cubierto por pruebas**:
+  - un fallo real del adaptador conserva el estado (RS23) y la candidata (RS24);
+  - la migración válida preserva los ids, al arrancar (MG2) y al restaurar (RS10, RS40);
+  - una copia inválida no se restaura parcialmente, ni al arrancar ni desde un archivo (RS11–RS18, RS45).
+
+  Sigue figurando como **parcialmente verificado** hasta la validación integral de la Fase 4.5.
+- **CA-10** sigue parcialmente verificado. **CA-14** y **CA-16** siguen pendientes.
 

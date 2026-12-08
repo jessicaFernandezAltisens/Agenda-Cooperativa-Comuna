@@ -4,7 +4,7 @@
 
 CRM tipo agenda para Cooperativa Comuna (Uruguay).
 
-**Estado: Fase 3 integrada definitivamente en `main` (Fases 3.10 y 3.10.1).** La demostración local es funcional de punta a punta para los tres perfiles. En la Fase 4, que está en curso y aún no se ha integrado en `main`, la Fase 4.1 ya corrige las escrituras ante conflictos de versión y la Fase 4.2 resuelve R-8 dentro de la sesión y mitiga parcialmente R-16, y la Fase 4.3 migra automáticamente una copia v1 válida a v2 al entrar (una sola escritura, sin perder datos; una copia inválida o desconocida se conserva intacta). Sigue pendiente de la Fase 4 la restauración de copias; también la Fase 5 (exportación CSV/JSON y conciliación) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 25; criterios oficiales en `docs/criterios-de-aceptacion.md`.
+**Estado: Fase 3 integrada definitivamente en `main` (Fases 3.10 y 3.10.1).** La demostración local es funcional de punta a punta para los tres perfiles. En la Fase 4, que está en curso y aún no se ha integrado en `main`, la Fase 4.1 ya corrige las escrituras ante conflictos de versión y la Fase 4.2 resuelve R-8 dentro de la sesión y mitiga parcialmente R-16, la Fase 4.3 migra automáticamente una copia v1 válida a v2 al entrar (una sola escritura, sin perder datos; una copia inválida o desconocida se conserva intacta) y la Fase 4.4 permite descargar una copia de seguridad JSON (cualquier perfil) y restaurarla tras validarla entera y confirmarla (solo Operación, una sola escritura; también desde una copia local dañada). Sigue pendiente la validación integral de la Fase 4 (Fase 4.5); también la Fase 5 (exportación CSV y conciliación) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 26; criterios oficiales en `docs/criterios-de-aceptacion.md`.
 
 ## Estado de la Fase 3
 
@@ -29,6 +29,16 @@ CRM tipo agenda para Cooperativa Comuna (Uruguay).
 **Riesgos abiertos.** Las escrituras técnicas ante conflictos de revisión están corregidas en la Fase 4.1, y R-8 (reintento de contacto después de medianoche) está resuelto dentro de la sesión en la Fase 4.2; ambas, pendientes de integración. R-16 (fallo al persistir un rechazo técnico) está **mitigado parcialmente**: los rechazos pendientes se guardan con la siguiente operación que se guarde bien, y hay un aviso al salir de la página. Si se pierde la memoria de la sesión sin ningún guardado correcto, ese rechazo no se puede recuperar (riesgo residual R-16e). Tras recargar, un conflicto no guardado se vuelve a evaluar (limitación documentada de CV16). R-23: si el reloj del dispositivo retrocede por debajo de una fecha ya confirmada, la operación ya no se rechaza. Queda en espera, sin escribir nada, con el aviso «La fecha del dispositivo no coincide con los datos guardados…», y se reintenta cuando se corrige la hora; está resuelto en los escenarios probados. El reintento de un contacto cuyo guardado falló (R-8) también se conserva si el reloj retrocede antes de reintentarlo. Quedan límites al arrancar con el reloj atrasado y con comandos nuevos fechados con el reloj atrasado (`docs/modelo-de-datos.md`, 24.7 y 24.8). R-20 y R-22 están resueltos solo en la interfaz, no en el motor.
 
 **Limitaciones de la demostración local.** Sin autenticación real: la clave es pública y el perfil se elige libremente (R-18). Una sola sesión de edición: varias pestañas pueden sobrescribirse (R-4). La base histórica de la semilla es sintética y los datos iniciales no tienen evento de alta (R-14). El motivo de una decisión comercial es opcional, conforme al modelo (R-21). Los datos viven solo en este navegador.
+
+**Copias de seguridad (Fase 4.4, pendiente de integración).** «Resumen general» → «Copias de seguridad»:
+
+- **Obtener:** cualquier perfil descarga `agenda-comuna-copia-AAAA-MM-DD-HHMMSS.json` con todos los datos confirmados (también las archivadas, el historial, los comandos aplicados y los rechazos registrados). No incluye claves ni sesión y no escribe nada.
+- **Restaurar:** solo Operación, y la agenda lo comprueba también al ejecutar. Se admiten copias v2 y v1 (v1 se migra con la migración existente). Elegir el archivo solo lo valida; nada cambia hasta marcar la confirmación y pulsar «Restaurar esta copia». Hay una sola escritura en `agenda-comuna:estado`, y si falla, lo anterior queda intacto y se puede reintentar.
+- **Se rechazan enteras:** las copias truncadas, de versión desconocida, con ids duplicados, con referencias inexistentes o con un historial incoherente.
+- **Bloqueos:** la restauración se bloquea mientras haya un rechazo sin registrar o una operación esperando reintento.
+- **Copia local dañada:** se puede restaurar desde la pantalla de aviso, sin semilla ni motor sobre la copia dañada.
+
+Son permisos de demostración, no seguridad real. Detalle en `docs/modelo-de-datos.md`, sección 26.
 
 Stack: Vite + React 18 + TypeScript + Tailwind CSS 3.
 Datos: solo `localStorage`, en una única clave (`agenda-comuna:estado`). No hay backend ni servicios externos; las tipografías van empaquetadas con `@fontsource`.
@@ -80,10 +90,13 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     │   ├── acceso.ts              # clave de la demo y aviso de acceso local
     │   ├── perfiles.ts            # perfiles y actores sintéticos
     │   ├── permisos.ts            # perfil autorizado por tipo de comando
+    │   ├── copias.ts              # quién obtiene y quién restaura copias JSON (Fase 4.4)
     │   └── app.ts                 # zona horaria de referencia (America/Montevideo)
     ├── lib/
     │   ├── storage.ts             # lectura clasificada y escritura protegida de la clave única
     │   ├── migracion.ts           # transformación v1 → v2 (Fase 4.3)
+    │   ├── copias.ts              # generación y validación previa de copias JSON (Fase 4.4)
+    │   ├── descarga.ts            # descargar un texto y leer un archivo elegido (Fase 4.4)
     │   ├── validacion.ts          # validación de integridad de copias v1/v2
     │   ├── seguimiento.ts         # días sin contacto y marca «Sin contacto» (calculados)
     │   ├── foco.ts                # retorno del foco al cerrar un panel (Fase 3.9)
@@ -123,6 +136,7 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     │   ├── propuestas/HistorialRevisiones.tsx · EstadoDecision.tsx
     │   ├── panel/BarraFiltros.tsx · ResumenGeneral.tsx · OrganizacionesArchivadas.tsx
     │   ├── historial/HistorialMovimientos.tsx · TarjetaMovimiento.tsx
+    │   ├── copias/CopiasDeSeguridad.tsx   # obtener y restaurar copias JSON (Fase 4.4)
     │   ├── solicitudes/SolicitudesOrganizacion.tsx · SolicitudesPorRevisar.tsx · SolicitarCambio.tsx
     │   ├── solicitudes/DecidirSolicitud.tsx · TarjetaSolicitud.tsx · ListaCambios.tsx · EstadoRevision.tsx
     │   ├── layout/Encabezado.tsx       # perfil activo y «Cerrar sesión»

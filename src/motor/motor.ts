@@ -117,6 +117,11 @@ export interface Motor {
   suscribir(fn: (estado: Readonly<PersistenciaV2>) => void): () => void;
   /** R-16 (Fase 4.2): cantidad de rechazos definitivos cuyo registro técnico sigue pendiente (solo en memoria). */
   rechazosPendientes(): number;
+  /**
+   * Fase 4.4: operaciones que la sesión conserva para reintentarlas (R-8: contactos cuyo guardado falló; R-23: en
+   * espera por el reloj). Solo lectura; no cambia ninguna regla. Una restauración no puede descartarlas.
+   */
+  operacionesEnEspera(): number;
 }
 
 const rechazo = (
@@ -579,5 +584,6 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
       return () => suscriptores.delete(fn);
     },
     rechazosPendientes: () => [...sesion.values()].filter((e) => e.pendiente).length,
+    operacionesEnEspera: () => new Set([...reintentosContacto.keys(), ...esperaReloj.keys()]).size,
   };
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Encabezado } from "@/components/layout/Encabezado";
+import { CopiasDeSeguridad, RestaurarCopia } from "@/components/copias/CopiasDeSeguridad";
 import { EstadoArranque } from "@/components/layout/EstadoArranque";
 import { ListaSinContacto } from "@/components/layout/ListaSinContacto";
 import { Pizarron } from "@/components/layout/Pizarron";
@@ -26,6 +27,8 @@ import {
   type FiltrosOrganizaciones,
 } from "@/lib/consultas";
 import { FILTROS_HISTORIAL_INICIALES, type FiltrosHistorial } from "@/lib/historial";
+import { puedeRestaurar } from "@/config/copias";
+import { PERFILES } from "@/config/perfiles";
 import { usePerfilActivo } from "@/lib/perfilActivo";
 import type { OrganizacionId } from "@/types/organizacion";
 import type { PersistenciaV2 } from "@/types/persistencia";
@@ -39,13 +42,15 @@ const avisoClase =
  * versión que estaba visible al abrirlo.
  */
 type Vista =
-  | { readonly tipo: "pizarron"; readonly creada?: OrganizacionId; readonly enfocar?: OrganizacionId; readonly enfocarNueva?: boolean }
+  | { readonly tipo: "pizarron"; readonly creada?: OrganizacionId; readonly enfocar?: OrganizacionId; readonly enfocarNueva?: boolean; readonly enfocarCopias?: boolean }
   /** `desde`: a dónde vuelve la ficha (Fase 3.7: las archivadas vuelven a su vista). */
   | { readonly tipo: "ficha"; readonly id: OrganizacionId; readonly aviso?: string; readonly desde?: "pizarron" | "archivadas" }
   | { readonly tipo: "archivadas"; readonly enfocar?: OrganizacionId }
   /** Fase 3.8: historial; `volverA` es la ficha desde la que se abrió (acceso contextual). */
   | { readonly tipo: "historial"; readonly volverA?: { readonly id: OrganizacionId; readonly desde?: "pizarron" | "archivadas" } }
   | { readonly tipo: "editar"; readonly id: OrganizacionId }
+  /** Fase 4.4: copias de seguridad. Solo se abre desde el pizarrón, así que no convive con formularios abiertos. */
+  | { readonly tipo: "copias" }
   | { readonly tipo: "nueva" };
 
 /**
@@ -65,9 +70,14 @@ export function Inicio() {
       <Encabezado />
       <main id="pizarron" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
         {fase.fase !== "lista" ? (
-          <EstadoArranque fase={fase} onReintentar={agenda.reintentar} />
+          <>
+            <EstadoArranque fase={fase} onReintentar={agenda.reintentar} />
+            {/* Fase 4.4: una copia local inválida no impide restaurar una copia de seguridad (sin motor ni semilla). */}
+            {fase.fase === "no-utilizable" && <RecuperarConCopia />}
+          </>
         ) : (
           <CalendarioProvider>
+            {fase.origen === "restaurado" && <AvisoRestaurada key={fase.generacion} estado={fase.estado} />}
             {fase.origen === "migrado" && (
               // Fase 4.3: actualización correcta, informada solo después de guardar la copia v2.
               <p role="status" data-datos-migrados className="mb-6 rounded-md border-2 border-carbon bg-cielo-claro px-4 py-3 text-sm">
@@ -76,11 +86,45 @@ export function Inicio() {
                 decisiones. El historial de movimientos empieza desde ahora.
               </p>
             )}
-            <Panel estado={fase.estado} />
+            {/* Fase 4.4: una restauración cambia la generación y el panel se vuelve a montar desde cero (sin vistas,
+                filtros ni operaciones que apunten a registros de la copia anterior). */}
+            <Panel key={fase.generacion} estado={fase.estado} />
           </CalendarioProvider>
         )}
       </main>
     </>
+  );
+}
+
+/** Fase 4.4 · Éxito: solo se informa después de que la copia restaurada se guardó y el motor nuevo la leyó. */
+function AvisoRestaurada({ estado }: { estado: Readonly<PersistenciaV2> }) {
+  const aviso = useRef<HTMLParagraphElement>(null);
+  useEffect(() => aviso.current?.focus(), []);
+  return (
+    <p ref={aviso} tabIndex={-1} role="status" data-copia-restaurada className="mb-6 rounded-md border-2 border-carbon bg-oliva-claro px-4 py-3 text-sm">
+      <strong className="font-semibold">Restauramos la copia de seguridad.</strong> Ahora la agenda tiene {estado.organizaciones.length}{" "}
+      {estado.organizaciones.length === 1 ? "organización" : "organizaciones"}, {estado.propuestas.length}{" "}
+      {estado.propuestas.length === 1 ? "propuesta" : "propuestas"} y {estado.solicitudes.length}{" "}
+      {estado.solicitudes.length === 1 ? "solicitud" : "solicitudes"} (revisión {estado.revision}).
+    </p>
+  );
+}
+
+/** Fase 4.4 · Vía de recuperación cuando la copia local no se puede usar. */
+function RecuperarConCopia() {
+  const { perfil } = usePerfilActivo();
+  if (puedeRestaurar(perfil)) {
+    return (
+      <div className="mt-6 max-w-2xl" data-recuperar-con-copia>
+        <RestaurarCopia />
+      </div>
+    );
+  }
+  const nombre = PERFILES.find((p) => p.id === "operacion")!.nombre;
+  return (
+    <p className="mt-6 max-w-2xl rounded-md border-2 border-carbon bg-papel px-4 py-3 text-sm" data-recuperar-sin-permiso>
+      Si tenés una copia de seguridad, se puede restaurar desde el perfil {nombre}: cerrá sesión y entrá como {nombre}.
+    </p>
   );
 }
 
@@ -105,6 +149,10 @@ function Panel({ estado }: { estado: Readonly<PersistenciaV2> }) {
         onVolver={() => setVista(volverA ? { tipo: "ficha", id: volverA.id, desde: volverA.desde } : { tipo: "pizarron" })}
       />
     );
+  }
+
+  if (vista.tipo === "copias") {
+    return <CopiasDeSeguridad estado={estado} onVolver={() => setVista({ tipo: "pizarron", enfocarCopias: true })} />;
   }
 
   if (vista.tipo === "nueva") {
@@ -205,6 +253,7 @@ function Pizarra({
   // Al volver al pizarrón, el foco regresa a la tarjeta de la organización (si sigue visible).
   useEffect(() => {
     if (vista.enfocarNueva) contenedor.current?.querySelector<HTMLButtonElement>("[data-nueva-organizacion]")?.focus();
+    if (vista.enfocarCopias) contenedor.current?.querySelector<HTMLButtonElement>("[data-ir-copias]")?.focus();
     if (!vista.enfocar) return;
     const boton = contenedor.current?.querySelector<HTMLButtonElement>(`[aria-label="Etapas de la relación"] [data-abrir-org="${vista.enfocar}"]`);
     (boton ?? document.getElementById("pizarron"))?.focus();
@@ -231,6 +280,7 @@ function Pizarra({
         archivadas={organizacionesArchivadas(estado).length}
         onArchivadas={() => setVista({ tipo: "archivadas" })}
         onHistorial={() => setVista({ tipo: "historial" })}
+        onCopias={() => setVista({ tipo: "copias" })}
       />
       <SolicitudesPorRevisar datos={estado} onAbrir={abrir} />
       <ListaSinContacto

@@ -6,7 +6,10 @@
  * - Una copia inválida, desconocida o pendiente de migración NO se sustituye por un estado vacío
  *   ni se sobrescribe.
  * - Migración v1 → v2 (Fase 4.3): `guardarMigracion`, una sola escritura que solo reemplaza la copia v1 válida de la
- *   que se derivó la candidata. Restauración: reservada para su fase.
+ *   que se derivó la candidata.
+ * - Restauración de una copia de seguridad (Fase 4.4): `guardarRestauracion`, ruta específica y protegida. Es la única
+ *   escritura que puede reemplazar una copia dañada, desconocida o v1, y solo lo hace si la clave sigue conteniendo
+ *   EXACTAMENTE el texto que había cuando se revisó la restauración. `guardarEstado` y `guardarMigracion` no cambian.
  */
 import { migrarV1aV2 } from "@/lib/migracion";
 import { hoyEnReferencia, iguales, validarV1, validarV2 } from "@/lib/validacion";
@@ -41,7 +44,15 @@ export function leerEstado(hoy: string = hoyEnReferencia()): LecturaPersistencia
     return { estado: "invalida", motivo: "json-invalido", detalle: "No se pudo acceder al almacenamiento." };
   }
   if (crudo === null) return { estado: "inexistente" };
+  return clasificarTexto(crudo, hoy);
+}
 
+/**
+ * Fase 4.4 · Clasificación ÚNICA de un texto JSON de la agenda (la copia guardada o un archivo de copia de seguridad).
+ * Pura: no lee ni escribe almacenamiento. Reutiliza `validarV1` y `validarV2`; nunca da una copia por válida solo
+ * por su `schemaVersion`.
+ */
+export function clasificarTexto(crudo: string, hoy: string = hoyEnReferencia()): Exclude<LecturaPersistencia, { estado: "inexistente" }> {
   let datos: unknown;
   try {
     datos = JSON.parse(crudo);
@@ -66,6 +77,11 @@ export function leerEstado(hoy: string = hoyEnReferencia()): LecturaPersistencia
       : { estado: "invalida", motivo: r.motivo, detalle: r.detalle };
   }
   return { estado: "formato-desconocido", schemaVersion: version };
+}
+
+/** Fase 4.4 · Texto guardado en la clave propia, tal cual (o `null` si no existe). Solo lee. */
+export function leerTextoGuardado(): string | null {
+  return window.localStorage.getItem(CLAVE_PERSISTENCIA);
 }
 
 /**
@@ -99,6 +115,38 @@ export function guardarMigracion(candidata: PersistenciaV2, hoy: string = hoyEnR
   }
   if (!iguales(migrarV1aV2(actual.datos), candidata)) {
     return { ok: false, motivo: "copia-protegida", detalle: "La copia guardada cambió: la candidata no corresponde a ella." };
+  }
+  const r = validarV2(candidata, hoy);
+  if (!r.ok) return { ok: false, motivo: "estado-invalido", detalle: `${r.motivo}: ${r.detalle}` };
+  try {
+    window.localStorage.setItem(CLAVE_PERSISTENCIA, JSON.stringify(candidata));
+    return { ok: true };
+  } catch {
+    return { ok: false, motivo: "error-almacenamiento", detalle: "El navegador no permitió guardar." };
+  }
+}
+
+/**
+ * Fase 4.4 · Escritura ÚNICA de una restauración confirmada. Antes de escribir:
+ * (1) vuelve a leer la clave y exige que contenga EXACTAMENTE `textoEsperado` (el texto que había cuando se revisó la
+ *     restauración; `null` = la clave no existía): si otra pestaña u otra operación la cambió, no escribe;
+ * (2) vuelve a validar íntegramente la candidata con `validarV2`.
+ * Puede reemplazar cualquier copia (válida, dañada, desconocida o v1): es la vía autorizada de recuperación.
+ * No usa `clear()`, no crea claves de respaldo y no toca ninguna otra clave.
+ */
+export function guardarRestauracion(
+  candidata: PersistenciaV2,
+  textoEsperado: string | null,
+  hoy: string = hoyEnReferencia(),
+): ResultadoEscritura {
+  let actual: string | null;
+  try {
+    actual = leerTextoGuardado();
+  } catch {
+    return { ok: false, motivo: "error-almacenamiento", detalle: "No se pudo acceder al almacenamiento." };
+  }
+  if (actual !== textoEsperado) {
+    return { ok: false, motivo: "copia-protegida", detalle: "La copia guardada cambió desde que se revisó la restauración." };
   }
   const r = validarV2(candidata, hoy);
   if (!r.ok) return { ok: false, motivo: "estado-invalido", detalle: `${r.motivo}: ${r.detalle}` };

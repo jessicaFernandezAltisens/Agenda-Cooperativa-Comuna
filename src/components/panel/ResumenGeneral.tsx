@@ -10,12 +10,15 @@ export function ResumenGeneral({
   archivadas,
   onArchivadas,
   onHistorial,
+  onCopias,
 }: {
   conteo: ConteoPorEtapa;
   archivadas: number;
   onArchivadas: () => void;
   /** Fase 3.8. */
   onHistorial: () => void;
+  /** Fase 4.4: copias de seguridad JSON. */
+  onCopias?: () => void;
 }) {
   const total = ETAPAS.reduce((n, e) => n + conteo[e.id], 0);
   return (
@@ -36,13 +39,18 @@ export function ResumenGeneral({
           </li>
         ))}
       </ul>
-      <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         <button type="button" onClick={onArchivadas} className="boton-secundario" data-ir-archivadas>
           Organizaciones archivadas ({archivadas})
         </button>
         <button type="button" onClick={onHistorial} className="boton-secundario" data-ir-historial>
           Historial de movimientos
         </button>
+        {onCopias && (
+          <button type="button" onClick={onCopias} className="boton-secundario" data-ir-copias>
+            Copias de seguridad
+          </button>
+        )}
       </div>
     </section>
   );
