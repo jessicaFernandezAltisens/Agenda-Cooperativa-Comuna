@@ -349,8 +349,8 @@ describe("Fase 4.2 · Incorporación individual de antecedentes pendientes", () 
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
-describe("Fase 4.2 · R-23 (nuevo): retroceso del reloj del sistema — SOLO reproducción", () => {
-  it("VC15. con el reloj atrasado, una operación válida se rechaza y, al corregirse el reloj, queda rechazada para siempre", () => {
+describe("Fase 4.2 · R-23: retroceso del reloj del sistema (escenario original de reproducción, corregido)", () => {
+  it("VC15. con el reloj atrasado, la operación válida NO se rechaza: queda en espera sin escribir y se aplica al corregirse el reloj", () => {
     const p = preparar();
     p.mover("2026-12-05T15:00:00.000Z");
     const m = p.abrir();
@@ -359,25 +359,21 @@ describe("Fase 4.2 · R-23 (nuevo): retroceso del reloj del sistema — SOLO rep
     // El reloj del sistema retrocede un día: la copia confirmada (con una fecha del día 5) ya no es válida «hoy».
     p.mover("2026-12-04T15:00:00.000Z");
     const valida = editar("cmd_vc15_op", 6, 1, { localidad: "Florida" });
-    const r = m.ejecutar(valida) as { estado: string; codigo: string; detalle: string; registroPendiente?: { detalle: string } };
-    // Paso 10 (validarV2 de la copia resultante) falla por una fecha AJENA a la operación…
-    expect(r).toMatchObject({ estado: "rechazado", codigo: "regla-incumplida" });
-    expect(r.detalle).toContain("fecha-invalida");
-    expect(r.detalle).toContain("fecha de último contacto futura");
-    // …y el registro técnico también falla (misma validación): queda pendiente, sin ninguna llamada a guardar.
-    expect(r.registroPendiente?.detalle).toMatch(/^Registro de rechazo inválido: fecha-invalida/);
+    const r = m.ejecutar(valida);
+    // Antes de la corrección: rechazo «regla-incumplida» (fecha-invalida ajena a la operación) y registro pendiente.
+    // Ahora: resultado NO definitivo, sin llamadas a guardar y sin registro pendiente.
+    expect(r).toMatchObject({ estado: "reloj-incompatible", comandoId: "cmd_vc15_op", fechaDispositivo: "2026-12-04", fechaReferencia: "2026-12-05" });
+    expect(r).not.toHaveProperty("registroPendiente");
     expect(p.cuenta.llamadas).toBe(1); // solo la del contacto del día 5
     expect(crudo()).toBe(confirmado); // el estado confirmado se conserva
-    // Mientras dura el retroceso, también los rechazos normales quedan pendientes (no pueden registrarse).
-    expect(m.ejecutar(yaEnConsulta("cmd_vc15_rech"))).toHaveProperty("registroPendiente");
-    expect(m.rechazosPendientes()).toBe(2);
-    // El reloj vuelve a una fecha válida: la siguiente escritura incorpora ambos rechazos…
+    // Un rechazo de negocio auténtico sigue siendo un rechazo (su registro queda pendiente mientras dure el retroceso).
+    expect(m.ejecutar(yaEnConsulta("cmd_vc15_rech"))).toMatchObject({ codigo: "regla-incumplida", registroPendiente: expect.anything() });
+    expect(m.rechazosPendientes()).toBe(1);
+    // El reloj vuelve a una fecha válida: el reintento con el mismo id se revalida y se aplica (e incorpora el pendiente).
     p.mover("2026-12-05T16:00:00.000Z");
-    expect(m.ejecutar(editar("cmd_vc15_otra", 5, 2, { localidad: "Durazno" })).estado).toBe("aplicado");
-    expect(idsTecnicos()).toEqual(["cmd_vc15_op", "cmd_vc15_rech"]);
-    // …y la operación VÁLIDA queda rechazada de forma permanente, también tras recargar (riesgo R-23).
-    expect(m.ejecutar(valida)).toMatchObject({ estado: "rechazado", codigo: "regla-incumplida" });
-    expect(p.abrir().ejecutar(valida)).toMatchObject({ estado: "rechazado", codigo: "regla-incumplida" });
-    expect(guardado().organizaciones.find((o) => o.id === idOrganizacionSemilla(6))!.localidad).not.toBe("Florida");
+    expect(m.ejecutar(valida)).toMatchObject({ estado: "aplicado", repetido: false });
+    expect(idsTecnicos()).toEqual(["cmd_vc15_rech"]);
+    expect(guardado().organizaciones.find((o) => o.id === idOrganizacionSemilla(6))!.localidad).toBe("Florida");
+    expect(p.abrir().ejecutar(valida)).toMatchObject({ estado: "aplicado", repetido: true });
   });
 });

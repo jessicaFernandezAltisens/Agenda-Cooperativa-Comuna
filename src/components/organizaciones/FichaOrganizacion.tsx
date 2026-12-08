@@ -1,3 +1,4 @@
+import { TEXTO_RELOJ_INCOMPATIBLE } from "@/components/organizaciones/AvisoOperacion";
 import { useEffect, useRef, useState } from "react";
 import { ETAPAS } from "@/config/etapas";
 import { EtiquetaEtapa } from "@/components/ui/EtiquetaEtapa";
@@ -279,6 +280,11 @@ function ConfirmarArchivo({
             La agenda no está disponible: no se guardó nada.
           </p>
         )}
+        {st.tipo === "reloj-incompatible" && (
+          <p role="alert" data-reloj-incompatible className="rounded-md border-2 border-carbon bg-blanco px-3 py-2 font-semibold">
+            {TEXTO_RELOJ_INCOMPATIBLE}
+          </p>
+        )}
         {st.tipo === "rechazada" && (
           <div role="alert" className="rounded-md border-2 border-carbon bg-blanco px-3 py-2">
             <p className="font-semibold">
@@ -295,7 +301,9 @@ function ConfirmarArchivo({
       <div className="mt-4 flex flex-col gap-3 sm:flex-row">
         {!(conflicto && !st.rechazo.registroPendiente) && (
           <button type="button" onClick={confirmar} className="boton-primario">
-            {st.tipo === "fallo-guardado" || (st.tipo === "rechazada" && st.rechazo.registroPendiente) ? "Probá de nuevo" : "Sí, archivar"}
+            {st.tipo === "fallo-guardado" || st.tipo === "reloj-incompatible" || (st.tipo === "rechazada" && st.rechazo.registroPendiente)
+              ? "Probá de nuevo"
+              : "Sí, archivar"}
           </button>
         )}
         <button type="button" onClick={onCancelar} className="boton-secundario">

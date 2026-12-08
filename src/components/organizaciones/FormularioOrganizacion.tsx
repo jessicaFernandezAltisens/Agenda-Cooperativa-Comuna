@@ -1,3 +1,4 @@
+import { TEXTO_RELOJ_INCOMPATIBLE } from "@/components/organizaciones/AvisoOperacion";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AREAS_TRABAJO } from "@/config/areas";
 import { ETAPAS, ETAPA_INICIAL } from "@/config/etapas";
@@ -156,6 +157,12 @@ export function FormularioOrganizacion({ estado, hoy, base: baseInicial, onCance
             La agenda no está disponible: no se guardó nada.
           </p>
         )}
+        {st.tipo === "reloj-incompatible" && (
+          <div role="alert" data-reloj-incompatible className="flex flex-col gap-1 rounded-md border-2 border-carbon bg-mostaza-claro px-3 py-2">
+            <p className="font-semibold">{TEXTO_RELOJ_INCOMPATIBLE}</p>
+            <p className="text-sm">Lo que escribiste sigue acá.</p>
+          </div>
+        )}
         {st.tipo === "rechazada" && !conflicto && (
           <div role="alert" className="flex flex-col gap-1 rounded-md border-2 border-carbon bg-mostaza-claro px-3 py-2">
             <p className="font-semibold">{mensajeRechazo(st.rechazo, estado, datosDe(valores).nombre, base?.id ?? null)}</p>
@@ -243,7 +250,7 @@ export function FormularioOrganizacion({ estado, hoy, base: baseInicial, onCance
         )}
         <div className="flex flex-col gap-3 sm:flex-row-reverse sm:justify-start">
           <button type="submit" className="boton-primario" disabled={!!bloqueada}>
-            {st.tipo === "fallo-guardado" ? "Probá de nuevo" : textoGuardar}
+            {st.tipo === "fallo-guardado" || st.tipo === "reloj-incompatible" ? "Probá de nuevo" : textoGuardar}
           </button>
           <button type="button" onClick={onCancelar} className="boton-secundario">
             Cancelar

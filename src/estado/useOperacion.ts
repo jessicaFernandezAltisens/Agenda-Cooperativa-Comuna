@@ -35,7 +35,9 @@ export type EstadoOperacion =
   | { readonly tipo: "aplicada" }
   | { readonly tipo: "fallo-guardado"; readonly detalle: string }
   | { readonly tipo: "rechazada"; readonly rechazo: Rechazo }
-  | { readonly tipo: "no-disponible"; readonly detalle: string };
+  | { readonly tipo: "no-disponible"; readonly detalle: string }
+  /** Fase 4.2 (R-23): la fecha del dispositivo es anterior a datos ya guardados. No definitivo: mismo comando. */
+  | { readonly tipo: "reloj-incompatible"; readonly detalle: string };
 
 interface Pendiente {
   readonly firma: string;
@@ -107,6 +109,7 @@ export function useOperacion(actor: ActorId): Operacion {
     if (r.estado === "aplicado") setEstado({ tipo: "aplicada" });
     else if (r.estado === "fallo-persistencia") setEstado({ tipo: "fallo-guardado", detalle: r.detalle });
     else if (r.estado === "no-disponible") setEstado({ tipo: "no-disponible", detalle: r.detalle });
+    else if (r.estado === "reloj-incompatible") setEstado({ tipo: "reloj-incompatible", detalle: r.detalle });
     else setEstado({ tipo: "rechazada", rechazo: r });
     return r;
   }

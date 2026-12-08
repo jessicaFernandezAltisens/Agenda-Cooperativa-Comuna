@@ -72,9 +72,23 @@ export type RegistroReglas = { readonly [T in TipoComando]?: ReglaComando<T> };
  *   `registroPendiente` si su registro técnico no se pudo guardar todavía.
  * - fallo-persistencia: NO es definitivo. No se recuerda; se reintenta con el mismo id.
  * - no-disponible: la copia guardada no es utilizable (inválida, desconocida o pendiente de migración).
+ * - reloj-incompatible (Fase 4.2, R-23): NO es definitivo. La fecha del dispositivo es anterior a datos ya
+ *   confirmados; no se escribe ni se registra nada y el mismo comando se reintenta cuando el reloj se corrige.
  */
 export type ResultadoEjecucion =
   | ResultadoComando
   | Rechazo
   | { readonly estado: "fallo-persistencia"; readonly comandoId: string; readonly detalle: string }
-  | { readonly estado: "no-disponible"; readonly detalle: string };
+  | { readonly estado: "no-disponible"; readonly detalle: string }
+  | RelojIncompatible;
+
+/** R-23: incompatibilidad temporal DEMOSTRADA entre la fecha del dispositivo y el estado confirmado. */
+export interface RelojIncompatible {
+  readonly estado: "reloj-incompatible";
+  readonly comandoId: string;
+  readonly detalle: string;
+  /** Fecha del dispositivo (Montevideo) en el intento. */
+  readonly fechaDispositivo: string;
+  /** Última fecha con la que el estado confirmado se validó correctamente. */
+  readonly fechaReferencia: string;
+}

@@ -48,6 +48,15 @@
  * copia final se valida entera, y solo si el guardado se confirma los incorporados dejan de estar pendientes. No cambian entidades, eventos ni la revisión global. Nunca en
  * conflictos, repeticiones idempotentes ni `id-reutilizado` (no escriben). Si se pierde la memoria de la sesión antes
  * de un guardado correcto, un rechazo que nunca se persistió no se puede recuperar (riesgo residual documentado).
+ *
+ * Fase 4.2 · R-23 (opción A): `validarV2` es una función pura de (copia, hoy) y todas sus comprobaciones que dependen
+ * de «hoy» son `fecha-invalida`. El motor recuerda la última fecha con la que la copia confirmada se validó bien
+ * (carga y cada guardado). Si la copia resultante de una operación no es válida y, además: la fecha actual es
+ * ANTERIOR a esa referencia, la copia confirmada (válida con la referencia) deja de serlo HOY por `fecha-invalida`, y
+ * la copia resultante SÍ es válida con la referencia, el fallo se debe exclusivamente al reloj: se devuelve
+ * `reloj-incompatible` (no definitivo), sin escribir, registrar ni notificar, y se recuerda el comando original en
+ * la sesión. Al reintentarlo (mismo id y datos) se ejecuta el ORIGINAL, revalidado por completo. Cualquier otro fallo
+ * sigue siendo un rechazo definitivo (errores reales de integridad o de reglas no se ocultan).
  */
 import { ACTORES_DEMO, type PerfilId } from "@/config/perfiles";
 import { PERFIL_POR_COMANDO, COMANDOS_DE_CREACION } from "@/config/permisos";
@@ -62,6 +71,7 @@ import type {
   Rechazo,
   RegistroReglas,
   ReglaComando,
+  RelojIncompatible,
   ResultadoEjecucion,
   ResultadoRegla,
 } from "@/motor/tipos";
@@ -164,6 +174,13 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
     string,
     { readonly comando: unknown; readonly resultado: Rechazo; readonly pendiente: boolean; readonly instante?: Instante }
   >();
+  /** R-23: operaciones en espera por un reloj incompatible (id → comando original). Solo en memoria. */
+  const esperaReloj = new Map<string, Comando>();
+  /** R-23: última fecha con la que la copia confirmada se validó correctamente (carga o guardado). */
+  let fechaCompatible: Fecha | null = confirmado ? hoyDe(reloj) : null;
+  const anotarCompatible = (hoy: Fecha) => {
+    if (fechaCompatible === null || hoy > fechaCompatible) fechaCompatible = hoy;
+  };
   /** R-8: `registrar-contacto` válidos cuyo guardado falló. Solo en memoria; nunca es un resultado. */
   const reintentosContacto = new Map<string, { readonly comando: Comando; readonly hoyReferencia: Fecha }>();
   const suscriptores = new Set<(estado: Readonly<PersistenciaV2>) => void>();
@@ -212,6 +229,7 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
     }
     if (!escritura.ok) return escritura.detalle;
     confirmado = congelar(nuevo);
+    anotarCompatible(hoy);
     marcarRegistrados(otros);
     for (const fn of suscriptores) fn(confirmado);
     return null;
@@ -294,7 +312,7 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
     hoy: Fecha,
     instante: Instante,
     hoyReferencia: Fecha = hoy,
-  ): Rechazo | Preparado {
+  ): Rechazo | Preparado | RelojIncompatible {
     // 3. Estructura
     const estructura = validarEstructuraComando(comando, hoy);
     if (!estructura.ok) return rechazo("datos-invalidos", estructura.detalle);
@@ -405,8 +423,34 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
 
     // 10. Validación completa de la instantánea resultante
     const validacion = validarV2(nuevo, hoy);
-    if (!validacion.ok) return rechazo("regla-incumplida", `${validacion.motivo}: ${validacion.detalle}`);
+    if (!validacion.ok) {
+      const referencia = incompatibilidadDelReloj(estado, nuevo, hoy);
+      if (referencia !== null) {
+        return {
+          estado: "reloj-incompatible",
+          comandoId: comando.id,
+          detalle: `La fecha del dispositivo (${hoy}) es anterior a datos ya confirmados (válidos el ${referencia}). No se modificó nada.`,
+          fechaDispositivo: hoy,
+          fechaReferencia: referencia,
+        };
+      }
+      return rechazo("regla-incumplida", `${validacion.motivo}: ${validacion.detalle}`);
+    }
     return { nuevo, aplicado };
+  }
+
+  /**
+   * R-23: devuelve la fecha de referencia si el fallo de validación se debe EXCLUSIVAMENTE al reloj; si no, null.
+   * Las cuatro condiciones se comprueban con la validación existente, sin relajarla.
+   */
+  function incompatibilidadDelReloj(estado: PersistenciaV2, nuevo: PersistenciaV2, hoy: Fecha): Fecha | null {
+    const referencia = fechaCompatible;
+    if (referencia === null || !(hoy < referencia)) return null; // 1. el reloj está por detrás de la referencia
+    const confirmadaHoy = validarV2(estado, hoy);
+    if (confirmadaHoy.ok || confirmadaHoy.motivo !== "fecha-invalida") return null; // 2. lo confirmado choca con «hoy»
+    if (!validarV2(estado, referencia).ok) return null; // 3. lo confirmado es íntegro con la referencia
+    if (!validarV2(nuevo, referencia).ok) return null; // 4. la operación no tiene errores propios
+    return referencia;
   }
 
   function ejecutar(entrada: unknown): ResultadoEjecucion {
@@ -452,13 +496,24 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
     if (previo && !mismosDatos(previo.comando, comando)) {
       return rechazo("id-reutilizado", `El id ${id} ya tiene un intento en curso con otros datos.`);
     }
+    // R-23: ¿reintento de una operación que quedó en espera por un reloj incompatible?
+    const enEspera = esperaReloj.get(id);
+    if (enEspera && !mismosDatos(enEspera, comando)) {
+      return rechazo("id-reutilizado", `El id ${id} ya tiene una operación en espera con otros datos.`);
+    }
     // Se ejecuta el comando ORIGINAL, evaluado de nuevo por completo (nunca un estado candidato anterior).
-    const aEjecutar = previo ? previo.comando : comando;
+    const aEjecutar = previo ? previo.comando : (enEspera ?? comando);
 
     // 3 a 10
     const preparado = preparar(estado, aEjecutar, hoy, instanteDe(reloj), previo?.hoyReferencia ?? hoy);
     if ("estado" in preparado) {
+      if (preparado.estado === "reloj-incompatible") {
+        // No definitivo: sin escrituras, registros ni notificaciones; se recuerda el original para reintentarlo.
+        esperaReloj.set(id, aEjecutar);
+        return preparado;
+      }
       reintentosContacto.delete(id);
+      esperaReloj.delete(id);
       return rechazoDefinitivo(estado, aEjecutar, preparado, hoy);
     }
 
@@ -487,7 +542,9 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
 
     // 12. Confirmación, solo después de guardar correctamente
     reintentosContacto.delete(id);
+    esperaReloj.delete(id);
     confirmado = congelar(candidato);
+    anotarCompatible(hoy);
     marcarRegistrados(incorporados);
     for (const fn of suscriptores) fn(confirmado);
     return { estado: "aplicado", aplicado: preparado.aplicado, repetido: false };
