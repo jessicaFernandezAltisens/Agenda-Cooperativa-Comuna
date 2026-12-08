@@ -9,6 +9,7 @@ import { FichaOrganizacion } from "@/components/organizaciones/FichaOrganizacion
 import { FormularioOrganizacion } from "@/components/organizaciones/FormularioOrganizacion";
 import { HistorialMovimientos } from "@/components/historial/HistorialMovimientos";
 import { BarraFiltros } from "@/components/panel/BarraFiltros";
+import { ExportarCsv } from "@/components/panel/ExportarCsv";
 import { OrganizacionesArchivadas, SinResultados } from "@/components/panel/OrganizacionesArchivadas";
 import { ResumenGeneral } from "@/components/panel/ResumenGeneral";
 import { SolicitudesPorRevisar } from "@/components/solicitudes/SolicitudesPorRevisar";
@@ -313,7 +314,10 @@ function Pizarra({
         registrar={puedeEjecutar(perfil, "registrar-contacto") ? { datos: estado } : undefined}
       />
       {activas.length > 0 && (
-        <BarraFiltros id="filtro-activas" filtros={filtros} onCambio={onFiltros} resultados={resultados.length} total={activas.length} alcance="activas" />
+        <>
+          <BarraFiltros id="filtro-activas" filtros={filtros} onCambio={onFiltros} resultados={resultados.length} total={activas.length} alcance="activas" />
+          <ExportarCsv estado={estado} filtros={filtros} alcance="activas" />
+        </>
       )}
       {filtrado && resultados.length === 0 && <SinResultados onLimpiar={() => onFiltros(FILTROS_INICIALES)} />}
       <Pizarron

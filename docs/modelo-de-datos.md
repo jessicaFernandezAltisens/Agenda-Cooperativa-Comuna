@@ -510,7 +510,9 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 5.1 · Motor de conciliación (`tests/conciliacion.test.ts`): CN1–CN12 | 12 |
 | **Subtotal hasta la Fase 5.1** | **809** |
 | Fase 5.2 · Panel de conciliación (`tests/panelConciliacion.test.tsx`): PC1–PC9 | 9 |
-| **Total** | **818**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 5.2** | **818** |
+| Fase 5.3 · Exportación CSV y observación 5.2 (`tests/exportacionCsv.test.tsx`): EX1–EX7 | 7 |
+| **Total** | **825**, sin fallos esperados, omitidas ni pendientes |
 
 Fase 3.9: se adaptó una comprobación anterior. OU12 buscaba el texto «requiere una revisión» en el aviso de Finalizado; el texto se desambiguó (podía confundirse con una revisión comercial) y ahora dice «requiere una solicitud de ajuste que apruebe un Revisor»; OU12 comprueba lo mismo con el texto nuevo. Pruebas de control: 15 regresiones introducidas a propósito (sin «Contacto registrado hoy», sin el guardián del clic, «ya hoy» que tapa el reintento, sin control de duplicado al continuar o al confirmar, reintentos bloqueados, sin normalizar espacios, partida ignorada, rechazadas contadas como pendientes, comparación que nunca coincide, sin retorno del foco, sin Escape en propuestas, sin foco tras cancelar el alta, jerarquía de títulos del panel del Revisor, texto ambiguo de Finalizado); todas hicieron fallar al menos una prueba. El guardián del clic no se detectaba al principio (el botón desactivado no tiene acción) y se añadió AU2b, que cubre el único caso en que actúa: pasada la medianoche, antes del siguiente aviso del calendario.
 
@@ -1782,4 +1784,42 @@ Validado en Chromium a 1280 y 360 px con los tres perfiles, sin errores de conso
 - Con datos válidos guardados, la interfaz no puede producir diferencias: la vista de «diferencias detectadas» solo aparece con un estado incoherente, y se prueba renderizando el panel con ese estado (PC4).
 - No compara la exportación CSV, que todavía no existe.
 - La advertencia de sustitución de «Copias de seguridad» (Fase 4.4) usa el color ladrillo, que está reservado a «Sin contacto». Está identificada y no se ha corregido porque queda fuera del alcance de esta fase.
+
+## 31. Exportación CSV (Fase 5.3)
+
+**«Descargar CSV de lo que ves»** está debajo de los filtros del pizarrón (activas) y de la vista de archivadas. Lo pueden usar los tres perfiles y es de solo lectura. Exporta **exactamente** lo que muestra la vista: `filtrarOrganizaciones` con la búsqueda, la etapa y el tipo vigentes y el alcance, activas o archivadas, en el mismo orden. Descarga un Blob sin escribir en `localStorage` ni generar eventos (EX5, EX6). El nombre es `agenda-comuna-<activas|archivadas>-AAAA-MM-DD-HHMMSS.csv`. **CA-14 sigue pendiente** hasta la validación integral de la Fase 5.4.
+
+### 31.1 Formato
+
+- **Codificación:** UTF-8 con BOM, para que las hojas de cálculo respeten tildes y «ñ». Separador «;», fin de línea CRLF.
+- **Comillas (RFC 4180):** van entre comillas las celdas con «;», comillas, saltos de línea o espacios en los extremos, y las comillas internas se duplican (EX3).
+- **Columnas:** las del modelo (`ExportacionCsv`), con encabezados en español: Identificador, Nombre, Tipo de organización, Localidad, Rol de contacto, Área de trabajo, Etapa y Último contacto (DD/MM/AAAA). No se agregan indicadores.
+- **Valores:** los nombres de los catálogos. Una localidad ausente queda vacía, nunca 0.
+- **Protección contra fórmulas:** una celda que empieza con «=», «+», «-», «@», tabulador o retorno se exporta precedida de un apóstrofo, y la hoja de cálculo la trata como texto (EX3).
+- **Filtro sin resultados:** el archivo tiene solo los encabezados y la interfaz lo dice expresamente (EX4, EX6).
+
+### 31.2 Conciliación del CSV
+
+`conciliarCsv` vuelve a leer el texto exportado y lo compara **fila a fila, por identificador**, con los registros fuente. Para elegir esos registros usa un criterio independiente: `coincide` de la conciliación, no `filtrarOrganizaciones`. Detecta:
+
+- encabezados distintos;
+- diferencias de **cantidad**;
+- problemas de **identidad**: filas faltantes, sobrantes (de fuera del filtro) o duplicadas, incluso cuando la cantidad coincide;
+- diferencias de **contenido**, celda por celda, con la columna, el valor esperado y el obtenido (EX2).
+
+La interfaz concilia cada descarga y muestra «Las filas y los valores coinciden con los registros» o, si no coinciden, una alerta con cada diferencia. Nunca se da por buena una diferencia.
+
+### 31.3 Observación de la Fase 5.2
+
+`aMostrados()` no pasaba `resultadosActivasPorEtapa`, y el motor tampoco aceptaba ese campo. La fila se marcaba «Difiere» en la tabla, pero esa diferencia o un valor ausente **no** entraba en `concilia` ni en la lista de diferencias. La corrección mínima tiene dos partes:
+
+- `ValoresMostrados.resultadosActivasPorEtapa`: el motor compara cada etapa (`resultados-etapa:<etapa>`);
+- `aMostrados` lo traslada siempre: un valor ausente llega como `null` y se informa como diferencia (EX7).
+
+### 31.4 Limitaciones e incidencias para la revisión final
+
+- Se eligió «;» como separador por la configuración regional habitual en español. Una hoja de cálculo configurada con «,» puede necesitar indicar el separador al importar.
+- El apóstrofo de protección queda visible en la celda; es el método habitual para que no se ejecute una fórmula.
+- La conciliación de la interfaz compara el texto que se acaba de generar. Lo que pase con el archivo después de descargarlo (ediciones, otra codificación) queda fuera del control de la app; `conciliarCsv` se puede aplicar a cualquier texto CSV.
+- **Incidencia visual pendiente (revisión final):** la advertencia de sustitución de «Copias de seguridad» (Fase 4.4) usa el color ladrillo, que la paleta reserva a «Sin contacto». No se corrige en esta fase.
 

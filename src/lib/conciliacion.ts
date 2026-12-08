@@ -86,6 +86,8 @@ export interface ValoresMostrados {
   readonly sinContacto?: number | null;
   readonly solicitudesPorRevisar?: number | null;
   readonly resultadosActivas?: number | null;
+  /** Fase 5.3 (observación de la 5.2): columnas del pizarrón con el filtro vigente. */
+  readonly resultadosActivasPorEtapa?: Partial<Record<EtapaId, number | null>>;
   readonly resultadosArchivadas?: number | null;
   readonly sinContactoPorEtapa?: Partial<Record<EtapaId, number | string | null>>;
   readonly fichas?: Readonly<Record<string, { readonly propuestas?: number | null; readonly solicitudes?: number | null }>>;
@@ -152,7 +154,8 @@ function reconstruir<T extends { readonly id: string; readonly version: number }
   return { reconstruido, conciliado: { tipo, id: registro.id, reconstruccion: desdeCreacion ? "verificada" : "parcial", eventos: propios.length } };
 }
 
-function coincide(o: Organizacion, f: FiltrosOrganizaciones): boolean {
+/** Criterio del filtro (texto, etapa y tipo), independiente de `filtrarOrganizaciones`. También lo usa la conciliación del CSV. */
+export function coincide(o: Organizacion, f: FiltrosOrganizaciones): boolean {
   const texto = normalizarNombre(f.texto);
   return (texto === "" || normalizarNombre(o.nombre).includes(texto)) && (f.etapa === "todas" || o.etapa === f.etapa) && (f.tipo === "todos" || o.tipo === f.tipo);
 }
@@ -251,6 +254,9 @@ export function conciliar(estado: Readonly<PersistenciaV2>, opciones: OpcionesCo
     ver("resultados-activas", totales.filtradas.activas, mostrados.resultadosActivas, "Resultados del filtro de activas mostrados");
     ver("resultados-archivadas", totales.filtradas.archivadas, mostrados.resultadosArchivadas, "Resultados del filtro de archivadas mostrados");
     for (const e of ETAPAS) ver(`etapa:${e.id}`, porEtapa[e.id], mostrados.porEtapa?.[e.id], `Activas en ${e.nombre} mostradas`);
+    for (const e of ETAPAS) {
+      ver(`resultados-etapa:${e.id}`, filtradasPorEtapa[e.id], mostrados.resultadosActivasPorEtapa?.[e.id], `Resultados del filtro en ${e.nombre} mostrados`);
+    }
     for (const [id, f] of Object.entries(mostrados.fichas ?? {})) {
       const real = porOrganizacion[id];
       if (!real) {

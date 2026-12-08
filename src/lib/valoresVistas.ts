@@ -77,6 +77,7 @@ export function aMostrados(v: Partial<ValoresDeLasVistas>, ids: readonly string[
     sinContacto: n(v.sinContacto),
     solicitudesPorRevisar: n(v.solicitudesPorRevisar),
     resultadosActivas: n(v.resultadosActivas),
+    resultadosActivasPorEtapa: Object.fromEntries(ETAPAS.map((e) => [e.id, n(v.resultadosActivasPorEtapa?.[e.id])])),
     resultadosArchivadas: n(v.resultadosArchivadas),
     fichas: Object.fromEntries(ids.map((id) => [id, { propuestas: n(v.fichas?.[id]?.propuestas), solicitudes: n(v.fichas?.[id]?.solicitudes) }])),
   };

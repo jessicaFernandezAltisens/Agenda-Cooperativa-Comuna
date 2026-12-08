@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { BarraFiltros } from "@/components/panel/BarraFiltros";
+import { ExportarCsv } from "@/components/panel/ExportarCsv";
 import { EtiquetaEtapa } from "@/components/ui/EtiquetaEtapa";
 import { ETAPAS } from "@/config/etapas";
 import { formatoFecha } from "@/estado/formularioOrganizacion";
@@ -59,6 +60,7 @@ export function OrganizacionesArchivadas({
       ) : (
         <>
           <BarraFiltros id="filtro-archivadas" filtros={filtros} onCambio={onFiltros} resultados={resultados.length} total={todas.length} alcance="archivadas" />
+          <ExportarCsv estado={estado} filtros={filtros} alcance="archivadas" />
           {resultados.length === 0 ? (
             <SinResultados onLimpiar={() => onFiltros(FILTROS_INICIALES)} />
           ) : (
