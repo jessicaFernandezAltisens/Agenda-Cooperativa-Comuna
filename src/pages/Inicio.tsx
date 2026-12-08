@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Encabezado } from "@/components/layout/Encabezado";
+import { PanelConciliacion } from "@/components/conciliacion/PanelConciliacion";
 import { CopiasDeSeguridad, RestaurarCopia } from "@/components/copias/CopiasDeSeguridad";
 import { EstadoArranque } from "@/components/layout/EstadoArranque";
 import { ListaSinContacto } from "@/components/layout/ListaSinContacto";
@@ -43,7 +44,7 @@ const avisoClase =
  * versión que estaba visible al abrirlo.
  */
 type Vista =
-  | { readonly tipo: "pizarron"; readonly creada?: OrganizacionId; readonly enfocar?: OrganizacionId; readonly enfocarNueva?: boolean; readonly enfocarCopias?: boolean }
+  | { readonly tipo: "pizarron"; readonly creada?: OrganizacionId; readonly enfocar?: OrganizacionId; readonly enfocarNueva?: boolean; readonly enfocarCopias?: boolean; readonly enfocarConciliacion?: boolean }
   /** `desde`: a dónde vuelve la ficha (Fase 3.7: las archivadas vuelven a su vista). */
   | { readonly tipo: "ficha"; readonly id: OrganizacionId; readonly aviso?: string; readonly desde?: "pizarron" | "archivadas" }
   | { readonly tipo: "archivadas"; readonly enfocar?: OrganizacionId }
@@ -52,6 +53,8 @@ type Vista =
   | { readonly tipo: "editar"; readonly id: OrganizacionId }
   /** Fase 4.4: copias de seguridad. Solo se abre desde el pizarrón, así que no convive con formularios abiertos. */
   | { readonly tipo: "copias" }
+  /** Fase 5.2: conciliación (solo consulta, los tres perfiles). Usa los filtros vigentes del pizarrón y de archivadas. */
+  | { readonly tipo: "conciliacion" }
   | { readonly tipo: "nueva" };
 
 /**
@@ -161,6 +164,18 @@ function Panel({ estado }: { estado: Readonly<PersistenciaV2> }) {
     return <CopiasDeSeguridad estado={estado} onVolver={() => setVista({ tipo: "pizarron", enfocarCopias: true })} />;
   }
 
+  if (vista.tipo === "conciliacion") {
+    return (
+      <PanelConciliacion
+        estado={estado}
+        hoy={hoy}
+        filtrosActivas={filtrosActivas}
+        filtrosArchivadas={filtrosArchivadas}
+        onVolver={() => setVista({ tipo: "pizarron", enfocarConciliacion: true })}
+      />
+    );
+  }
+
   if (vista.tipo === "nueva") {
     return (
       <FormularioOrganizacion
@@ -260,6 +275,7 @@ function Pizarra({
   useEffect(() => {
     if (vista.enfocarNueva) contenedor.current?.querySelector<HTMLButtonElement>("[data-nueva-organizacion]")?.focus();
     if (vista.enfocarCopias) contenedor.current?.querySelector<HTMLButtonElement>("[data-ir-copias]")?.focus();
+    if (vista.enfocarConciliacion) contenedor.current?.querySelector<HTMLButtonElement>("[data-ir-conciliacion]")?.focus();
     if (!vista.enfocar) return;
     const boton = contenedor.current?.querySelector<HTMLButtonElement>(`[aria-label="Etapas de la relación"] [data-abrir-org="${vista.enfocar}"]`);
     (boton ?? document.getElementById("pizarron"))?.focus();
@@ -287,6 +303,7 @@ function Pizarra({
         onArchivadas={() => setVista({ tipo: "archivadas" })}
         onHistorial={() => setVista({ tipo: "historial" })}
         onCopias={() => setVista({ tipo: "copias" })}
+        onConciliacion={() => setVista({ tipo: "conciliacion" })}
       />
       <SolicitudesPorRevisar datos={estado} onAbrir={abrir} />
       <ListaSinContacto

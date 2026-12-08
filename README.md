@@ -11,7 +11,7 @@ CRM tipo agenda para Cooperativa Comuna (Uruguay).
 - copias de seguridad JSON con restauración validada, confirmada y atómica, y confirmación antes de abandonar operaciones cuyo guardado falló (4.4);
 - validación integral sin defectos (4.5).
 
-En la Fase 5 (en curso, sin integrar en `main`), la Fase 5.1 añade el motor de conciliación (`src/lib/conciliacion.ts`). Es lógica pura, sin interfaz, que reconstruye los totales desde los registros y su historial y detalla las diferencias con los resúmenes, los filtros y las fichas. Siguen pendientes el panel de conciliación y la exportación CSV (Fase 5) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 29; criterios oficiales en `docs/criterios-de-aceptacion.md`.
+En la Fase 5 (en curso, sin integrar en `main`), la Fase 5.1 añade el motor de conciliación (`src/lib/conciliacion.ts`). Es lógica pura, sin interfaz, que reconstruye los totales desde los registros y su historial y detalla las diferencias con los resúmenes, los filtros y las fichas. La Fase 5.2 añade el panel «Conciliación» (Resumen general → Conciliación). Es de solo consulta y lo pueden usar los tres perfiles. Compara lo recalculado con lo que muestra cada vista, respeta los filtros vigentes y distingue tres resultados: diferencias, cobertura completa y cobertura parcial. Sigue pendiente la exportación CSV (Fase 5) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 30; criterios oficiales en `docs/criterios-de-aceptacion.md`.
 
 ## Estado de la Fase 3
 
@@ -112,6 +112,7 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     │   ├── migracion.ts           # transformación v1 → v2 (Fase 4.3)
     │   ├── copias.ts              # generación y validación previa de copias JSON (Fase 4.4)
     │   ├── conciliacion.ts        # motor de conciliación de resúmenes, filtros y fichas (Fase 5.1)
+    │   ├── valoresVistas.ts       # valores que muestran las vistas, para conciliarlos (Fase 5.2)
     │   ├── descarga.ts            # descargar un texto y leer un archivo elegido (Fase 4.4)
     │   ├── validacion.ts          # validación de integridad de copias v1/v2
     │   ├── seguimiento.ts         # días sin contacto y marca «Sin contacto» (calculados)
@@ -153,6 +154,7 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     │   ├── panel/BarraFiltros.tsx · ResumenGeneral.tsx · OrganizacionesArchivadas.tsx
     │   ├── historial/HistorialMovimientos.tsx · TarjetaMovimiento.tsx
     │   ├── copias/CopiasDeSeguridad.tsx   # obtener y restaurar copias JSON (Fase 4.4)
+    │   ├── conciliacion/PanelConciliacion.tsx   # panel de conciliación, solo consulta (Fase 5.2)
     │   ├── solicitudes/SolicitudesOrganizacion.tsx · SolicitudesPorRevisar.tsx · SolicitarCambio.tsx
     │   ├── solicitudes/DecidirSolicitud.tsx · TarjetaSolicitud.tsx · ListaCambios.tsx · EstadoRevision.tsx
     │   ├── layout/Encabezado.tsx       # perfil activo y «Cerrar sesión»

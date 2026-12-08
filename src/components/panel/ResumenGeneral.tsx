@@ -11,6 +11,7 @@ export function ResumenGeneral({
   onArchivadas,
   onHistorial,
   onCopias,
+  onConciliacion,
 }: {
   conteo: ConteoPorEtapa;
   archivadas: number;
@@ -19,6 +20,8 @@ export function ResumenGeneral({
   onHistorial: () => void;
   /** Fase 4.4: copias de seguridad JSON. */
   onCopias?: () => void;
+  /** Fase 5.2: panel de conciliación (solo consulta). */
+  onConciliacion?: () => void;
 }) {
   const total = ETAPAS.reduce((n, e) => n + conteo[e.id], 0);
   return (
@@ -49,6 +52,11 @@ export function ResumenGeneral({
         {onCopias && (
           <button type="button" onClick={onCopias} className="boton-secundario" data-ir-copias>
             Copias de seguridad
+          </button>
+        )}
+        {onConciliacion && (
+          <button type="button" onClick={onConciliacion} className="boton-secundario" data-ir-conciliacion>
+            Conciliación
           </button>
         )}
       </div>

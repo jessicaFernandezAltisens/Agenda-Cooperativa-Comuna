@@ -508,7 +508,9 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 4.5 · Integración de las fases 4.1–4.4 (`tests/integracionFase4.test.ts`): IF1–IF3 | 3 |
 | **Subtotal hasta la Fase 4.6** | **797** |
 | Fase 5.1 · Motor de conciliación (`tests/conciliacion.test.ts`): CN1–CN12 | 12 |
-| **Total** | **809**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 5.1** | **809** |
+| Fase 5.2 · Panel de conciliación (`tests/panelConciliacion.test.tsx`): PC1–PC9 | 9 |
+| **Total** | **818**, sin fallos esperados, omitidas ni pendientes |
 
 Fase 3.9: se adaptó una comprobación anterior. OU12 buscaba el texto «requiere una revisión» en el aviso de Finalizado; el texto se desambiguó (podía confundirse con una revisión comercial) y ahora dice «requiere una solicitud de ajuste que apruebe un Revisor»; OU12 comprueba lo mismo con el texto nuevo. Pruebas de control: 15 regresiones introducidas a propósito (sin «Contacto registrado hoy», sin el guardián del clic, «ya hoy» que tapa el reintento, sin control de duplicado al continuar o al confirmar, reintentos bloqueados, sin normalizar espacios, partida ignorada, rechazadas contadas como pendientes, comparación que nunca coincide, sin retorno del foco, sin Escape en propuestas, sin foco tras cancelar el alta, jerarquía de títulos del panel del Revisor, texto ambiguo de Finalizado); todas hicieron fallar al menos una prueba. El guardián del clic no se detectaba al principio (el botón desactivado no tiene acción) y se añadió AU2b, que cubre el único caso en que actúa: pasada la medianoche, antes del siguiente aviso del calendario.
 
@@ -1738,4 +1740,46 @@ No se añaden indicadores comerciales nuevos. El único indicador con denominado
 - Un registro **sin historial** no se puede contrastar con nada: si alguien lo cambiara fuera del motor, la conciliación no podría detectarlo; solo lo informa como no reconstruible. Lo mismo vale para la parte anterior al primer evento de un registro `parcial`.
 - Una copia válida que se haya guardado (`validarV2`) ya impide incoherencias del historial. La conciliación sirve sobre todo para contrastar los resúmenes y lo que se muestra, y para detallar el problema si llegara un estado incoherente.
 - La conciliación de la exportación CSV y el panel de conciliación quedan para las fases siguientes.
+
+## 30. Panel de conciliación (Fase 5.2)
+
+«Resumen general» → **«Conciliación»** abre una vista de **solo consulta** para Operación, Revisor y Auditor. Se llega por la navegación protegida del panel: si hay una operación con guardado fallido, primero pide confirmar (PC8). No escribe ni genera eventos (PC1, PC9). **CA-14 sigue pendiente** hasta tener la exportación CSV.
+
+**Dos lados independientes.**
+- `conciliar()` reconstruye los totales desde los registros y su historial (§29).
+- `valoresDeLasVistas()` (`src/lib/valoresVistas.ts`) obtiene lo que muestra cada vista con **las mismas consultas que usa esa vista**: el resumen general, el pizarrón (resultados filtrados, «Sin contacto» y «Solicitudes por revisar»), las archivadas filtradas y las fichas.
+
+Todos sus campos son obligatorios, y `aMostrados()` los pasa siempre: un valor ausente llega como `null` y la conciliación lo informa como diferencia, nunca lo omite (PC5). El único campo opcional del motor que no se pasa es «Sin contacto» por etapa, porque ninguna vista lo muestra.
+
+**Contenido de la pantalla.**
+- La fecha de referencia, la revisión y los filtros vigentes del pizarrón y de archivadas.
+- El resultado (ver tabla).
+- Una tabla de **totales generales**: activas, activas por etapa, archivadas, Sin contacto y solicitudes por revisar.
+- Una tabla **con los filtros vigentes**: activas que coinciden, también por etapa, y archivadas que coinciden.
+
+Las dos tablas tienen columnas «Cálculo» y «Pantalla» y marcan cada fila con ✓ o «✗ Difiere».
+
+- **«Sin contacto» por etapa dentro del filtro:** un número, incluido un 0 válido, o «Sin datos» con su motivo (PC6, PC7).
+- **Las diferencias:** ámbito, registro, explicación, valor esperado y valor obtenido.
+- **La cobertura histórica por registro:** cuántos tienen historial completo, parcial o ninguno, la lista nominal de los no reconstruibles y un desplegable con todos los registros.
+
+| Resultado | Cuándo | Presentación |
+|---|---|---|
+| Diferencias detectadas | Hay al menos una diferencia, **aunque la cobertura sea completa** | `role="alert"`; nunca se muestra como satisfactorio (PC4) |
+| Sin diferencias · cobertura completa | Sin diferencias y todos los registros reconstruidos desde su creación | `role="status"` (PC3) |
+| Sin diferencias · cobertura parcial | Sin diferencias, pero hay registros sin historial o con historial parcial (la semilla y las copias migradas) | `role="status"`, con la cantidad de registros no reconstruibles (PC2) |
+
+**Actualización.** Se recalcula al cambiar los datos confirmados, los filtros o la fecha de referencia, que es el «hoy» compartido de la Fase 3.4 (PC7).
+
+**Interfaz.** Mantiene el sistema visual:
+- ladrillo sigue reservado a «Sin contacto», así que las diferencias usan mostaza con borde reforzado y el texto «✗ Difiere»;
+- funciona con teclado: el foco va al título al abrir y vuelve al botón al salir;
+- a 360 px no hay desplazamiento horizontal.
+
+Validado en Chromium a 1280 y 360 px con los tres perfiles, sin errores de consola ni escrituras.
+
+**Limitaciones.**
+- Con datos válidos guardados, la interfaz no puede producir diferencias: la vista de «diferencias detectadas» solo aparece con un estado incoherente, y se prueba renderizando el panel con ese estado (PC4).
+- No compara la exportación CSV, que todavía no existe.
+- La advertencia de sustitución de «Copias de seguridad» (Fase 4.4) usa el color ladrillo, que está reservado a «Sin contacto». Está identificada y no se ha corregido porque queda fuera del alcance de esta fase.
 
