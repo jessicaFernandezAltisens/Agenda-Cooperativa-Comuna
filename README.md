@@ -11,7 +11,7 @@ CRM tipo agenda para Cooperativa Comuna (Uruguay).
 - copias de seguridad JSON con restauración validada, confirmada y atómica, y confirmación antes de abandonar operaciones cuyo guardado falló (4.4);
 - validación integral sin defectos (4.5).
 
-Siguen pendientes la Fase 5 (exportación CSV y conciliación) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 28; criterios oficiales en `docs/criterios-de-aceptacion.md`.
+En la Fase 5 (en curso, sin integrar en `main`), la Fase 5.1 añade el motor de conciliación (`src/lib/conciliacion.ts`). Es lógica pura, sin interfaz, que reconstruye los totales desde los registros y su historial y detalla las diferencias con los resúmenes, los filtros y las fichas. Siguen pendientes el panel de conciliación y la exportación CSV (Fase 5) y la entrega definitiva (repositorio compartido y URL de vista previa). Detalle técnico en `docs/modelo-de-datos.md`, secciones 13 a 29; criterios oficiales en `docs/criterios-de-aceptacion.md`.
 
 ## Estado de la Fase 3
 
@@ -39,7 +39,7 @@ Siguen pendientes la Fase 5 (exportación CSV y conciliación) y la entrega defi
 
 **El encargo de Kodarvia no está completado.**
 
-**Riesgos abiertos.** Las escrituras técnicas ante conflictos de revisión están corregidas en la Fase 4.1, y R-8 (reintento de contacto después de medianoche) está resuelto dentro de la sesión en la Fase 4.2; ambas, pendientes de integración. R-16 (fallo al persistir un rechazo técnico) está **mitigado parcialmente**: los rechazos pendientes se guardan con la siguiente operación que se guarde bien, y hay un aviso al salir de la página. Si se pierde la memoria de la sesión sin ningún guardado correcto, ese rechazo no se puede recuperar (riesgo residual R-16e). Tras recargar, un conflicto no guardado se vuelve a evaluar (limitación documentada de CV16). R-23: si el reloj del dispositivo retrocede por debajo de una fecha ya confirmada, la operación ya no se rechaza. Queda en espera, sin escribir nada, con el aviso «La fecha del dispositivo no coincide con los datos guardados…», y se reintenta cuando se corrige la hora; está resuelto en los escenarios probados. El reintento de un contacto cuyo guardado falló (R-8) también se conserva si el reloj retrocede antes de reintentarlo. Quedan límites al arrancar con el reloj atrasado y con comandos nuevos fechados con el reloj atrasado (`docs/modelo-de-datos.md`, 24.7 y 24.8). R-20 y R-22 están resueltos solo en la interfaz, no en el motor.
+**Riesgos abiertos.** Las escrituras técnicas ante conflictos de revisión están corregidas en la Fase 4.1, y R-8 (reintento de contacto después de medianoche) está resuelto dentro de la sesión en la Fase 4.2; ambas están integradas en `main` desde la Fase 4.6. R-16 (fallo al persistir un rechazo técnico) está **mitigado parcialmente**: los rechazos pendientes se guardan con la siguiente operación que se guarde bien, y hay un aviso al salir de la página. Si se pierde la memoria de la sesión sin ningún guardado correcto, ese rechazo no se puede recuperar (riesgo residual R-16e). Tras recargar, un conflicto no guardado se vuelve a evaluar (limitación documentada de CV16). R-23: si el reloj del dispositivo retrocede por debajo de una fecha ya confirmada, la operación ya no se rechaza. Queda en espera, sin escribir nada, con el aviso «La fecha del dispositivo no coincide con los datos guardados…», y se reintenta cuando se corrige la hora; está resuelto en los escenarios probados. El reintento de un contacto cuyo guardado falló (R-8) también se conserva si el reloj retrocede antes de reintentarlo. Quedan límites al arrancar con el reloj atrasado y con comandos nuevos fechados con el reloj atrasado (`docs/modelo-de-datos.md`, 24.7 y 24.8). R-20 y R-22 están resueltos solo en la interfaz, no en el motor.
 
 **Limitaciones de la demostración local.** Sin autenticación real: la clave es pública y el perfil se elige libremente (R-18). Una sola sesión de edición: varias pestañas pueden sobrescribirse (R-4). La base histórica de la semilla es sintética y los datos iniciales no tienen evento de alta (R-14). El motivo de una decisión comercial es opcional, conforme al modelo (R-21). Los datos viven solo en este navegador.
 
@@ -111,6 +111,7 @@ GitHub Actions (`.github/workflows/ci.yml`) repite esa misma comprobación en ca
     │   ├── storage.ts             # lectura clasificada y escritura protegida de la clave única
     │   ├── migracion.ts           # transformación v1 → v2 (Fase 4.3)
     │   ├── copias.ts              # generación y validación previa de copias JSON (Fase 4.4)
+    │   ├── conciliacion.ts        # motor de conciliación de resúmenes, filtros y fichas (Fase 5.1)
     │   ├── descarga.ts            # descargar un texto y leer un archivo elegido (Fase 4.4)
     │   ├── validacion.ts          # validación de integridad de copias v1/v2
     │   ├── seguimiento.ts         # días sin contacto y marca «Sin contacto» (calculados)

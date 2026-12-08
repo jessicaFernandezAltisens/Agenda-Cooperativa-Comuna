@@ -506,7 +506,9 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 4.4 · O-1: operaciones con guardado fallido y confirmación antes de salir (`tests/operacionesSinGuardar.test.tsx`): OS·a, OS·b y OS·c en cinco escenarios, más OS1–OS10 | 25 |
 | **Subtotal hasta la Fase 4.4** | **794** |
 | Fase 4.5 · Integración de las fases 4.1–4.4 (`tests/integracionFase4.test.ts`): IF1–IF3 | 3 |
-| **Total** | **797**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 4.6** | **797** |
+| Fase 5.1 · Motor de conciliación (`tests/conciliacion.test.ts`): CN1–CN12 | 12 |
+| **Total** | **809**, sin fallos esperados, omitidas ni pendientes |
 
 Fase 3.9: se adaptó una comprobación anterior. OU12 buscaba el texto «requiere una revisión» en el aviso de Finalizado; el texto se desambiguó (podía confundirse con una revisión comercial) y ahora dice «requiere una solicitud de ajuste que apruebe un Revisor»; OU12 comprueba lo mismo con el texto nuevo. Pruebas de control: 15 regresiones introducidas a propósito (sin «Contacto registrado hoy», sin el guardián del clic, «ya hoy» que tapa el reintento, sin control de duplicado al continuar o al confirmar, reintentos bloqueados, sin normalizar espacios, partida ignorada, rechazadas contadas como pendientes, comparación que nunca coincide, sin retorno del foco, sin Escape en propuestas, sin foco tras cancelar el alta, jerarquía de títulos del panel del Revisor, texto ambiguo de Finalizado); todas hicieron fallar al menos una prueba. El guardián del clic no se detectaba al principio (el botón desactivado no tiene acción) y se añadió AU2b, que cubre el único caso en que actúa: pasada la medianoche, antes del siguiente aviso del calendario.
 
@@ -1651,7 +1653,7 @@ Las fases 4.1–4.4 se validaron juntas. Se reutilizaron las 794 pruebas existen
 |---|---|---|---|
 | **CA-10** · Mismo id y datos: un efecto y el mismo resultado; otros datos: rechazo sin escrituras | **Parcialmente verificado** | Comandos aplicados, en sesión y tras recargar, migrar o restaurar la copia que los incluye (D-8, RS33, IF1). Id reutilizado sin escrituras | (1) Un conflicto no se persiste y tras recargar se vuelve a evaluar (CV16). (2) Un rechazo cuyo registro técnico nunca llegó a guardarse se vuelve a evaluar tras recargar (R-16 residual, R-16e; R-16-2 no autorizada). (3) Al restaurar una copia antigua, los comandos posteriores a esa copia no conservan la idempotencia (§26.5, IF1). (4) Varias pestañas (R-4) |
 | **CA-11** · Revisión desactualizada o requisito inválido: estado confirmado íntegro y condición visible | **Verificado respecto a los conflictos** (sin escrituras). Ver Fase 4.6, §28 | Conflictos: cero escrituras, estado y borrador intactos, aviso visible (CV1–CV18). Requisitos inválidos: estado de negocio y revisión intactos, condición visible (§27.2, IF1) | El registro técnico del rechazo (D-9) **modifica la copia guardada** sin alterar los datos de negocio. Considerarlo conforme depende de la lectura de «estado confirmado»: no se presenta como conformidad inequívoca |
-| **CA-12** · Fallo real conserva estado y borrador; la migración preserva ids; una copia inválida no restaura parcialmente | **Verificado** (pendiente de integración en `main`) | Estado: RC, RS23, AR19, IF1. Borrador: OS·a–OS·c (hasta un descarte confirmado). Ids: MG, RS10, IF1, IF2. Sin restauración parcial: MG19–MG24, RS11–RS19, RS45, IF2 | Alcance: el borrador se conserva en la sesión; los borradores no se persisten, así que cerrar o recargar la pestaña los pierde (no es un fallo del adaptador) |
+| **CA-12** · Fallo real conserva estado y borrador; la migración preserva ids; una copia inválida no restaura parcialmente | **Verificado** (integrado en `main` en la Fase 4.6) | Estado: RC, RS23, AR19, IF1. Borrador: OS·a–OS·c (hasta un descarte confirmado). Ids: MG, RS10, IF1, IF2. Sin restauración parcial: MG19–MG24, RS11–RS19, RS45, IF2 | Alcance: el borrador se conserva en la sesión; los borradores no se persisten, así que cerrar o recargar la pestaña los pierde (no es un fallo del adaptador) |
 
 Siguen pendientes CA-14 (resúmenes y exportaciones, Fase 5) y CA-16 (entrega). La Fase 4 aún no está integrada en `main`.
 
@@ -1679,4 +1681,61 @@ La cadena 4.1–4.5 (de `6f8eb03` a `f6ff81a`, más este commit documental) se i
 | CA-14, CA-16 | Pendientes (Fase 5 y entrega) |
 
 Las limitaciones residuales son las de §27.4.
+
+## 29. Motor de conciliación (Fase 5.1)
+
+`src/lib/conciliacion.ts` · `conciliar(estado, { hoy, filtros?, filtrosArchivadas?, mostrados? })` es lógica pura, independiente de React. No lee ni escribe almacenamiento, no modifica el estado (CN12) y no persiste contadores: todo se recalcula en cada llamada. **CA-14 sigue pendiente** hasta tener el panel y la exportación CSV (Fase 5.2 y siguientes).
+
+### 29.1 Registros fuente y reconstrucción
+
+**Fuentes:** `organizaciones`, `propuestas`, `solicitudes` y `eventos`. Cada evento guarda la instantánea completa del registro antes y después (`estadoAnterior`/`estadoNuevo`). Los `antecedentesRechazados` no se usan, porque no son estado de negocio (§27.2).
+
+Por cada registro, sus eventos ordenados por versión deben formar una cadena continua: cada `versionAnterior` y cada `estadoAnterior` coinciden con el evento previo. Además, el último `estadoNuevo` debe ser **igual** al registro guardado. Según lo que se pueda comprobar, el registro queda:
+
+| Reconstrucción | Cuándo | Qué se puede afirmar |
+|---|---|---|
+| `verificada` | El historial empieza en la creación (versión 0) | El registro se reconstruye entero desde su origen (CN2) |
+| `parcial` | Hay historial, pero empieza en una versión posterior: base sintética de la semilla editada después | Solo es verificable desde el primer evento |
+| `sin-historial` | Ningún evento: registros iniciales de la semilla (revisión 0) o copias migradas desde v1 | Se toma tal cual y se informa como **no reconstruible**; no se inventan eventos (CN1, CN9) |
+
+`verificable` vale `completa` solo si todos los registros quedan `verificada`; si no, vale `parcial` y `noReconstruibles` los enumera. La semilla y las copias migradas son `parcial` por diseño.
+
+### 29.2 Totales reconstruidos y comparación
+
+Los totales se calculan de forma independiente sobre los registros reconstruidos, aplicando las reglas vigentes:
+
+- activas, archivadas (fuera de los contadores activos) y activas por etapa;
+- «Sin contacto» con `estadoContacto` (límites por etapa; nunca para archivadas);
+- solicitudes por revisar;
+- propuestas y solicitudes por ficha;
+- activas y archivadas que coinciden con el filtro vigente (texto, etapa y tipo, con la misma normalización), también por etapa.
+
+Después se comparan con las consultas que alimentan las pantallas (`conteoPorEtapa`, `organizacionesArchivadas`, `cantidadSinContacto`, `solicitudesPendientes`, `filtrarOrganizaciones`, `propuestasDeOrganizacion`, `solicitudesDeOrganizacion`) y, si se informan, con los valores realmente mostrados (`mostrados`).
+
+### 29.3 Diferencias detectables
+
+Cada diferencia se detalla con su ámbito, clave, valor esperado, valor obtenido y una explicación:
+
+- **historial:**
+  - un registro que no coincide con su último evento, con los campos que difieren (CN3);
+  - un historial cortado (CN4);
+  - un evento que apunta a un registro inexistente (CN4).
+- **resumen / filtro / ficha:** una consulta que da otro valor que la reconstrucción, por ejemplo al cambiar un registro sin su evento (CN3) o al cambiar a qué organización pertenece una propuesta (CN11).
+- **mostrado:**
+  - un valor distinto;
+  - un valor ausente (`null`), que **no** se da por 0;
+  - un 0 mostrado donde corresponde «Sin datos»;
+  - una ficha de una organización inexistente (CN10).
+
+`concilia` vale `true` solo si no hay ninguna diferencia.
+
+### 29.4 Indicadores sin denominador
+
+No se añaden indicadores comerciales nuevos. El único indicador con denominador derivado de las reglas existentes es «Sin contacto» por etapa dentro del filtro vigente. Su resultado es «Sin datos» (`textoIndicador`), con el motivo, cuando la etapa no tiene límite de días (Finalizado, En pausa) o cuando no hay organizaciones activas de esa etapa con el filtro vigente. Un 0 aplicable sí se muestra como 0 (CN7, CN8).
+
+### 29.5 Limitaciones
+
+- Un registro **sin historial** no se puede contrastar con nada: si alguien lo cambiara fuera del motor, la conciliación no podría detectarlo; solo lo informa como no reconstruible. Lo mismo vale para la parte anterior al primer evento de un registro `parcial`.
+- Una copia válida que se haya guardado (`validarV2`) ya impide incoherencias del historial. La conciliación sirve sobre todo para contrastar los resúmenes y lo que se muestra, y para detallar el problema si llegara un estado incoherente.
+- La conciliación de la exportación CSV y el panel de conciliación quedan para las fases siguientes.
 
