@@ -1,3 +1,4 @@
+import { AmbitoOperaciones, useProteccionSalida } from "@/estado/ProteccionSalida";
 import { TEXTO_RELOJ_INCOMPATIBLE } from "@/components/organizaciones/AvisoOperacion";
 import { useEffect, useRef, useState } from "react";
 import { ETAPAS } from "@/config/etapas";
@@ -57,6 +58,16 @@ export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolve
   const [cambiandoEtapa, setCambiandoEtapa] = useState(false);
   // Fase 3.6: panel de solicitudes abierto (corrección/ajuste, cierre o decisión).
   const [panelSolicitud, setPanelSolicitud] = useState<PanelSolicitud>(null);
+  // Fase 4.4 (O-1): abrir un panel de solicitudes desde la ficha sustituye al que hubiera abierto en esa sección.
+  const { proteger } = useProteccionSalida();
+  const abrirSolicitud = (p: Exclude<PanelSolicitud, null>, antes?: () => void) =>
+    proteger(
+      () => {
+        antes?.();
+        setPanelSolicitud(p);
+      },
+      { ambitos: ["solicitudes"] },
+    );
   // Confirmaciones de las acciones de la ficha (solo tras confirmar el motor).
   const [avisoLocal, setAvisoLocal] = useState<string | null>(null);
   const avisoVisible = avisoLocal ?? aviso;
@@ -153,34 +164,33 @@ export function FichaOrganizacion({ organizacion: o, estado, hoy, aviso, onVolve
             </button>
           )}
           {puedeCambiarEtapa && cambiandoEtapa && (
-            <CambiarEtapa
-              organizacion={o}
-              datos={estado}
-              onSolicitarCierre={
-                puedeEjecutar(perfil, "crear-solicitud")
-                  ? () => {
-                      setCambiandoEtapa(false);
-                      setPanelSolicitud("cierre");
-                    }
-                  : undefined
-              }
-              onCancelar={() => {
-                setCambiandoEtapa(false);
-                setFoco((f) => ({ a: "etapa", n: f.n + 1 }));
-              }}
-              onCambiada={(etapa) => {
-                setCambiandoEtapa(false);
-                setAvisoLocal(`Etapa cambiada a ${ETAPAS.find((e) => e.id === etapa)!.nombre}.`);
-                setFoco((f) => ({ a: "etapa", n: f.n + 1 }));
-              }}
-            />
+            <AmbitoOperaciones nombre="etapa">
+              <CambiarEtapa
+                organizacion={o}
+                datos={estado}
+                onSolicitarCierre={
+                  puedeEjecutar(perfil, "crear-solicitud")
+                    ? () => abrirSolicitud("cierre", () => setCambiandoEtapa(false))
+                    : undefined
+                }
+                onCancelar={() => {
+                  setCambiandoEtapa(false);
+                  setFoco((f) => ({ a: "etapa", n: f.n + 1 }));
+                }}
+                onCambiada={(etapa) => {
+                  setCambiandoEtapa(false);
+                  setAvisoLocal(`Etapa cambiada a ${ETAPAS.find((e) => e.id === etapa)!.nombre}.`);
+                  setFoco((f) => ({ a: "etapa", n: f.n + 1 }));
+                }}
+              />
+            </AmbitoOperaciones>
           )}
           {puedeEditar &&
             (o.etapa === "finalizado" ? (
               <div className="flex flex-col gap-2 rounded-md border-2 border-carbon bg-carbon-claro px-3 py-2 text-sm" data-aviso-finalizado>
                 <p>Está en Finalizado: corregir sus datos requiere una solicitud de ajuste que apruebe un Revisor, así que no se edita directamente.</p>
                 {puedeEjecutar(perfil, "crear-solicitud") && (
-                  <button type="button" onClick={() => setPanelSolicitud("correccion")} className="boton-secundario self-start">
+                  <button type="button" onClick={() => abrirSolicitud("correccion")} className="boton-secundario self-start">
                     Solicitar ajuste
                   </button>
                 )}
@@ -257,7 +267,7 @@ function ConfirmarArchivo({
       aria-labelledby="archivar-titulo"
       aria-describedby="archivar-explicacion"
       onKeyDown={(e) => {
-        if (e.key === "Escape") onCancelar();
+        if (e.key === "Escape") operacion.salir(onCancelar); // O-1: confirma si el guardado falló
       }}
       className="rounded-md border-2 border-carbon bg-mostaza-claro p-4 shadow-pizarron-sm"
     >
@@ -306,7 +316,7 @@ function ConfirmarArchivo({
               : "Sí, archivar"}
           </button>
         )}
-        <button type="button" onClick={onCancelar} className="boton-secundario">
+        <button type="button" onClick={() => operacion.salir(onCancelar)} className="boton-secundario">
           {conflicto ? "Volver a la ficha" : "Cancelar"}
         </button>
       </div>

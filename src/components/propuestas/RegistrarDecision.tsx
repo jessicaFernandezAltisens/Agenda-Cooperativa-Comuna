@@ -86,7 +86,7 @@ export function RegistrarDecision({
       aria-labelledby={`${prefijo}-titulo`}
       data-panel="registrar-decision"
       onKeyDown={(e) => {
-        if (e.key === "Escape") onCancelar();
+        if (e.key === "Escape") operacion.salir(onCancelar); // O-1: confirma si el guardado falló
       }}
       className="flex flex-col gap-3 rounded-md border-2 border-carbon bg-blanco p-4 shadow-pizarron-sm"
     >
@@ -147,7 +147,7 @@ export function RegistrarDecision({
             <button type="button" onClick={continuar} className="boton-primario" disabled={yaDecidida}>
               Continuar
             </button>
-            <button type="button" onClick={onCancelar} className="boton-secundario">
+            <button type="button" onClick={() => operacion.salir(onCancelar)} className="boton-secundario">
               Cancelar
             </button>
           </div>
@@ -196,7 +196,7 @@ export function RegistrarDecision({
                 Volver a editar
               </button>
             )}
-            <button type="button" onClick={onCancelar} className="boton-secundario">
+            <button type="button" onClick={() => operacion.salir(onCancelar)} className="boton-secundario">
               Cancelar
             </button>
           </div>

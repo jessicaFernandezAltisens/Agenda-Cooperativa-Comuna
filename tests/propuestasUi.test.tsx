@@ -16,7 +16,7 @@ import { CLAVE_PERSISTENCIA } from "@/lib/storage";
 import { relojFijo } from "@/motor/reloj";
 import { CATALOGO, idOrganizacionSemilla as org } from "@/semilla/semilla";
 import type { PersistenciaV2 } from "@/types/persistencia";
-import { cerrarSesion, entrar, escribir } from "./apoyoReact";
+import { cerrarSesion, entrar, escribir, salirSinGuardar } from "./apoyoReact";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const RELOJ = relojFijo("2026-12-04T15:00:00.000Z");
@@ -744,8 +744,9 @@ describe("Fase 3.5 · Errores, reintentos, conflictos y persistencia", () => {
     expect(statusPropuestas(c)).toBe("");
     expect(seccion(c).querySelector("[data-propuesta]")).toBeNull();
     expect(agenda.instantanea()).toBe(fase);
-    // Decisión: tampoco.
+    // Decisión: tampoco. (Fase 4.4, O-1: salir con el guardado fallido pide confirmar el descarte.)
     volver(c);
+    salirSinGuardar();
     cerrarSesion(c);
     entrar(c, { perfil: "revisor" });
     abrirFicha(c, org(2));

@@ -16,7 +16,7 @@ import { CLAVE_PERSISTENCIA, estadoVacio } from "@/lib/storage";
 import { relojFijo, type Reloj } from "@/motor/reloj";
 import { idOrganizacionSemilla as org } from "@/semilla/semilla";
 import type { Evento } from "@/types/registro";
-import { cerrarSesion, entrar, escribir } from "./apoyoReact";
+import { cerrarSesion, entrar, escribir, salirSinGuardar } from "./apoyoReact";
 import { copiaV2 } from "./fixtures";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -595,6 +595,7 @@ describe("Fase 3.8 · Permisos y persistencia", () => {
     registrarContactoEnFila(c, org(1));
     expect(c.querySelector('[aria-label="Organizaciones sin contacto"] [role="alert"]')).not.toBeNull();
     irHistorial(c);
+    salirSinGuardar(); // Fase 4.4 (O-1): el contacto sin guardar pide confirmar antes de salir
     expect(movs(c)).toEqual(SEMILLA_ORDEN);
     expect(estadoDe(agenda).eventos).toHaveLength(6);
   });

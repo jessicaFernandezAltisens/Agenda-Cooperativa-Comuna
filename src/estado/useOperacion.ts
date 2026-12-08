@@ -8,9 +8,10 @@
  * - Tras «aplicado» se recuerda el comando: una segunda confirmación igual devuelve `repetido` sin duplicar nada.
  * - El éxito solo se informa cuando el motor confirma que guardó.
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { nuevoIdComando, nuevoIdOrganizacion, nuevoIdPropuesta, nuevoIdSolicitud } from "@/estado/ids";
 import { useAgenda } from "@/estado/AgendaProvider";
+import { useAmbitoOperaciones, useProteccionSalida } from "@/estado/ProteccionSalida";
 import type { Rechazo, ResultadoEjecucion } from "@/motor/tipos";
 import type { ActorId } from "@/config/perfiles";
 import type { Comando, ComandoId, DatosPorComando, RefEntidad } from "@/types/registro";
@@ -65,6 +66,11 @@ export interface Operacion {
    * La siguiente confirmación será una operación nueva con id nuevo.
    */
   descartar(): void;
+  /**
+   * Fase 4.4 (O-1): ejecuta `accion` (p. ej. «Cancelar») salvo que esta operación tenga un guardado fallido pendiente
+   * de reintento: entonces pide confirmar el descarte antes («Seguir editando» / «Salir sin guardar»).
+   */
+  salir(accion: () => void): void;
 }
 
 export function useOperacion(actor: ActorId): Operacion {
@@ -73,6 +79,34 @@ export function useOperacion(actor: ActorId): Operacion {
   const enCurso = useRef(false);
   const [estado, setEstado] = useState<EstadoOperacion>({ tipo: "inactiva" });
   const [comandoId, setComandoId] = useState<ComandoId | null>(null);
+  // O-1: id anotado en la agenda mientras su guardado falló y se puede reintentar (nunca persistido).
+  const sinGuardar = useRef<string | null>(null);
+  const ambito = useAmbitoOperaciones();
+  const { proteger } = useProteccionSalida();
+
+  /** Descarte confirmado desde el diálogo: se olvida el comando en pantalla (la agenda ya lo quitó del registro). */
+  const alDescartar = useRef(() => {});
+  alDescartar.current = () => {
+    sinGuardar.current = null;
+    pendiente.current = null;
+    setComandoId(null);
+    setEstado({ tipo: "inactiva" });
+  };
+  const enlace = useRef({ ambito, alDescartar: () => alDescartar.current() });
+
+  // Montaje/desmontaje (también el doble montaje de StrictMode): desmontar NO equivale a descartar; la operación
+  // sigue anotada, solo deja de estar en pantalla.
+  useEffect(() => {
+    if (sinGuardar.current) agenda.anotarSinGuardar(sinGuardar.current, enlace.current);
+    return () => {
+      if (sinGuardar.current) agenda.desatarSinGuardar(sinGuardar.current);
+    };
+  }, [agenda]);
+
+  function liberar(opciones?: { abandonar?: boolean }) {
+    if (sinGuardar.current) agenda.liberarSinGuardar(sinGuardar.current, opciones);
+    sinGuardar.current = null;
+  }
 
   const enviar = useCallback(
     <T extends TipoOperacionOrganizacion>(tipo: T, objetivo: Objetivo, datos: DatosPorComando[T]) => {
@@ -81,6 +115,8 @@ export function useOperacion(actor: ActorId): Operacion {
       try {
         const firma = JSON.stringify({ tipo, objetivo, actor, datos });
         if (pendiente.current?.firma !== firma) {
+          // Datos distintos ⇒ operación nueva: la anterior (si su guardado había fallado) ya no se reintentará.
+          liberar({ abandonar: true });
           const entidad: RefEntidad = objetivo === "nuevo" ? registroNuevo(tipo) : objetivo.entidad;
           const comando = {
             id: nuevoIdComando(),
@@ -106,6 +142,13 @@ export function useOperacion(actor: ActorId): Operacion {
     const comando = pendiente.current!.comando;
     setComandoId(comando.id);
     const r = agenda.ejecutar(comando);
+    // O-1: solo un guardado fallido o una espera por el reloj quedan pendientes de reintento.
+    if (r.estado === "fallo-persistencia" || r.estado === "reloj-incompatible") {
+      sinGuardar.current = comando.id;
+      agenda.anotarSinGuardar(comando.id, enlace.current);
+    } else if (r.estado !== "no-disponible") {
+      liberar(); // aplicada o terminada de forma definitiva: ya no hay reintento pendiente
+    }
     if (r.estado === "aplicado") setEstado({ tipo: "aplicada" });
     else if (r.estado === "fallo-persistencia") setEstado({ tipo: "fallo-guardado", detalle: r.detalle });
     else if (r.estado === "no-disponible") setEstado({ tipo: "no-disponible", detalle: r.detalle });
@@ -127,11 +170,16 @@ export function useOperacion(actor: ActorId): Operacion {
 
   const limpiar = useCallback(() => setEstado({ tipo: "inactiva" }), []);
   const descartar = useCallback(() => {
+    liberar({ abandonar: true });
     pendiente.current = null;
     setComandoId(null);
     setEstado({ tipo: "inactiva" });
   }, []);
-  return { estado, comandoId, enviar, reintentar, limpiar, descartar };
+  const salir = useCallback(
+    (accion: () => void) => (sinGuardar.current ? proteger(accion, { ids: [sinGuardar.current] }) : accion()),
+    [proteger],
+  );
+  return { estado, comandoId, enviar, reintentar, limpiar, descartar, salir };
 }
 
 /** Registro que crea un comando de creación: el id se genera una sola vez por operación. */

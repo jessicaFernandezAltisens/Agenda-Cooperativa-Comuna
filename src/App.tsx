@@ -1,6 +1,7 @@
 import { AvisoRechazosPendientes } from "@/components/layout/AvisoRechazosPendientes";
 import { AgendaProvider } from "@/estado/AgendaProvider";
 import type { Agenda } from "@/estado/agenda";
+import { ProteccionSalidaProvider } from "@/estado/ProteccionSalida";
 import { SesionProvider, useSesion } from "@/lib/perfilActivo";
 import { Acceso } from "@/pages/Acceso";
 import { Inicio } from "@/pages/Inicio";
@@ -12,7 +13,10 @@ export default function App({ agenda }: { agenda?: Agenda } = {}) {
       {/* Fase 4.2 (R-16-3): fuera de la sesión, para que cerrar sesión no oculte ni pierda los pendientes. */}
       <AvisoRechazosPendientes />
       <SesionProvider>
-        <Puerta />
+        {/* Fase 4.4 (O-1): confirmación antes de abandonar operaciones cuyo guardado falló (también al cerrar sesión). */}
+        <ProteccionSalidaProvider>
+          <Puerta />
+        </ProteccionSalidaProvider>
       </SesionProvider>
     </AgendaProvider>
   );

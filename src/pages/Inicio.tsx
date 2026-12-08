@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Encabezado } from "@/components/layout/Encabezado";
 import { CopiasDeSeguridad, RestaurarCopia } from "@/components/copias/CopiasDeSeguridad";
 import { EstadoArranque } from "@/components/layout/EstadoArranque";
@@ -29,6 +29,7 @@ import {
 import { FILTROS_HISTORIAL_INICIALES, type FiltrosHistorial } from "@/lib/historial";
 import { puedeRestaurar } from "@/config/copias";
 import { PERFILES } from "@/config/perfiles";
+import { useProteccionSalida } from "@/estado/ProteccionSalida";
 import { usePerfilActivo } from "@/lib/perfilActivo";
 import type { OrganizacionId } from "@/types/organizacion";
 import type { PersistenciaV2 } from "@/types/persistencia";
@@ -130,9 +131,14 @@ function RecuperarConCopia() {
 
 function Panel({ estado }: { estado: Readonly<PersistenciaV2> }) {
   const { perfil } = usePerfilActivo();
+  // Fase 4.4 (O-1): todo cambio de vista desmonta la vista actual; si en ella hay una operación con guardado fallido,
+  // se pide confirmar antes de salir. `fijarVista` (sin protección) queda solo para transiciones tras un éxito que no
+  // desmontan nada (la misma ficha con un aviso).
   // Fase 3.4 (R-17): «hoy» compartido; al cambiar el día se recalculan pizarrón, «Sin contacto» y fichas abiertas.
   const hoy = useHoy();
-  const [vista, setVista] = useState<Vista>({ tipo: "pizarron" });
+  const [vista, fijarVista] = useState<Vista>({ tipo: "pizarron" });
+  const { proteger } = useProteccionSalida();
+  const setVista = useCallback((v: Vista) => proteger(() => fijarVista(v)), [proteger]);
   // Fase 3.7: búsqueda y filtros, solo en memoria (se conservan al ir y volver de una ficha; no se guardan).
   const [filtrosActivas, setFiltrosActivas] = useState<FiltrosOrganizaciones>(FILTROS_INICIALES);
   const [filtrosArchivadas, setFiltrosArchivadas] = useState<FiltrosOrganizaciones>(FILTROS_INICIALES);
@@ -215,7 +221,7 @@ function Panel({ estado }: { estado: Readonly<PersistenciaV2> }) {
           setVista({ tipo: "historial", volverA: { id: vista.id, desde: vista.desde } });
         }}
         onArchivada={() =>
-          setVista({ tipo: "ficha", id: vista.id, aviso: "Archivamos la organización. Sus antecedentes siguen guardados." })
+          fijarVista({ tipo: "ficha", id: vista.id, aviso: "Archivamos la organización. Sus antecedentes siguen guardados." })
         }
       />
     );

@@ -578,9 +578,13 @@ describe("Fase 4.4 · Recuperación, motor y estado", () => {
     // Un comando pensado para la copia anterior (org 6 en versión 1) es un conflicto en la restaurada (versión 2).
     expect(a.ejecutar(editar("cmd_rs31", 6, 1, { localidad: "Rocha" }))).toMatchObject({ estado: "rechazado", codigo: "conflicto-version" });
     expect(guardado()).toEqual(copiaRica());
-    // El motor anterior quedó desconectado: aunque alguien conservara una referencia, ya no cambia lo que se ve.
+    // El motor anterior quedó desconectado e INHABILITADO (O-2): aunque alguien conservara una referencia, no escribe
+    // ni cambia lo que se ve. (Hasta la corrección de O-2 esta prueba solo exigía que no cambiara la vista.)
     const vista = a.instantanea();
-    expect(anterior.ejecutar(editar("cmd_rs31_viejo", 3, 1, { localidad: "Artigas" })).estado).toBe("aplicado");
+    setItem.mockClear();
+    expect(anterior.ejecutar(editar("cmd_rs31_viejo", 3, 1, { localidad: "Artigas" })).estado).toBe("no-disponible");
+    expect(escrituras()).toBe(0);
+    expect(guardado()).toEqual(copiaRica());
     expect(a.instantanea()).toBe(vista);
     expect(notificaciones).toHaveLength(1);
   });
@@ -718,11 +722,23 @@ describe("Fase 4.4 · Información pendiente y compatibilidad", () => {
     const antes = crudo();
     setItem.mockClear();
     expect(b.restaurar(preparada(b, generarCopia(copiaRica())), "act_operacion", SI)).toEqual({ estado: "bloqueada", rechazos: 0, operaciones: 1 });
+    // Fase 4.4 (O-1): desde la interfaz ya no se llega a «Copias» sin confirmar el descarte de ese contacto.
     irACopias(d);
-    expect(d.querySelector("[data-restauracion-bloqueada]")?.textContent).toContain("1 operación que espera que la vuelvas a intentar");
-    await elegirArchivo(d, generarCopia(copiaRica()));
-    expect(d.querySelector("[data-confirmar-restauracion]")).toBeNull();
-    expect(d.querySelector("[data-copia-solo-confirmados]")).not.toBeNull();
+    expect(document.querySelector("[data-dialogo-salida]")).not.toBeNull();
+    pulsar(document.querySelector("[data-seguir-editando]"));
+    expect(b.pendientesDeRestauracion()).toEqual({ rechazos: 0, operaciones: 1 });
+    desmontar();
+    // Una operación en espera que no viene de la interfaz (aquí, del motor directamente) sigue bloqueando y se explica.
+    const g = crearAgenda({ reloj: RELOJ });
+    const h = montar(g);
+    fallarUnaVez();
+    expect(g.ejecutar(cmd("cmd_rs41_c", "registrar-contacto", O(2), 1, { fecha: HOY })).estado).toBe("fallo-persistencia");
+    setItem.mockClear();
+    irACopias(h);
+    expect(h.querySelector("[data-restauracion-bloqueada]")?.textContent).toContain("1 operación que espera que la vuelvas a intentar");
+    await elegirArchivo(h, generarCopia(copiaRica()));
+    expect(h.querySelector("[data-confirmar-restauracion]")).toBeNull();
+    expect(h.querySelector("[data-copia-solo-confirmados]")).not.toBeNull();
     expect(escrituras()).toBe(0);
     expect(crudo()).toBe(antes);
   });

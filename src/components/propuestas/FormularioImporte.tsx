@@ -96,7 +96,7 @@ export function FormularioImporte({
     <form
       onSubmit={guardar}
       onKeyDown={(e) => {
-        if (e.key === "Escape") onCancelar();
+        if (e.key === "Escape") operacion.salir(onCancelar); // O-1: confirma si el guardado falló
       }}
       noValidate
       aria-labelledby={`${idPrefijo}-titulo`}
@@ -182,7 +182,7 @@ export function FormularioImporte({
             </button>
           )
         )}
-        <button type="button" onClick={onCancelar} className="boton-secundario">
+        <button type="button" onClick={() => operacion.salir(onCancelar)} className="boton-secundario">
           Cancelar
         </button>
       </div>

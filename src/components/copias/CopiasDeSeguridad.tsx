@@ -5,6 +5,7 @@ import { useAgenda } from "@/estado/AgendaProvider";
 import type { RestauracionPreparada, ResultadoPreparacion } from "@/estado/agenda";
 import { generarCopia, nombreDeCopia, TAMANO_MAXIMO_COPIA, type ResumenCopia } from "@/lib/copias";
 import { descargarTexto, leerArchivo } from "@/lib/descarga";
+import { useProteccionSalida } from "@/estado/ProteccionSalida";
 import { usePerfilActivo } from "@/lib/perfilActivo";
 import type { PersistenciaV2 } from "@/types/persistencia";
 
@@ -40,12 +41,18 @@ function textoPendientes(rechazos: number, operaciones: number): string {
   return `Hay ${partes.join(" y ")}.`;
 }
 
-/** Pendientes en memoria (se vuelve a renderizar cuando cambian los rechazos pendientes). */
+/** Pendientes en memoria (se vuelve a renderizar cuando cambia cualquiera de ellos). */
 function usePendientes() {
   const agenda = useAgenda();
-  useSyncExternalStore(agenda.suscribirPendientes, agenda.rechazosPendientes);
+  useSyncExternalStore(agenda.suscribirPendientes, agenda.marcaPendientes);
   return agenda.pendientesDeRestauracion();
 }
+
+const TEXTOS_HUERFANAS = {
+  titulo: "Hay cambios que no pudimos guardar",
+  texto: "Ya no están en pantalla, así que no se pueden volver a intentar. Si los descartás, se pierden y vas a poder restaurar.",
+  salir: "Descartarlos",
+} as const;
 
 /**
  * Fase 4.4 · Vista «Copias de seguridad». Se abre desde el pizarrón (no convive con ningún formulario abierto).
@@ -157,6 +164,10 @@ export function RestaurarCopia({ actual }: { actual?: Readonly<PersistenciaV2> }
   const resultado = useRef<HTMLDivElement>(null);
   const casilla = useRef<HTMLInputElement>(null);
   const bloqueada = pendientes.rechazos > 0 || pendientes.operaciones > 0;
+  const { proteger } = useProteccionSalida();
+  // O-1: operaciones con guardado fallido cuyo formulario ya no está en pantalla (no se pueden reintentar). Solo se
+  // liberan con un descarte EXPRESO, para que no bloqueen la restauración para siempre.
+  const huerfanas = agenda.operacionesSinGuardar().filter((o) => !o.enPantalla).map((o) => o.id);
 
   // El foco va al resultado de cada paso (validación, fallo, aviso) para que se anuncie y se pueda seguir con teclado;
   // al cancelar, vuelve a la selección de archivo; si falta la confirmación, a la casilla.
@@ -208,6 +219,8 @@ export function RestaurarCopia({ actual }: { actual?: Readonly<PersistenciaV2> }
     switch (r.estado) {
       case "restaurada":
         return; // La agenda cambia de motor: el panel se vuelve a montar y muestra el aviso de éxito.
+      case "guardada-sin-activar":
+        return; // O-2: la agenda pasa a su fase de recuperación (este componente se desmonta); no se ofrece repetir.
       case "fallo-guardado":
         return mostrar({ paso: "fallo", archivo, preparada });
       case "bloqueada":
@@ -246,6 +259,16 @@ export function RestaurarCopia({ actual }: { actual?: Readonly<PersistenciaV2> }
             {textoPendientes(pendientes.rechazos, pendientes.operaciones)} Si restaurás ahora se perdería. Volvé a esa operación
             y probá de nuevo; cuando se guarde, vas a poder restaurar.
           </p>
+          {huerfanas.length > 0 && (
+            <button
+              type="button"
+              className="boton-secundario mt-2"
+              data-descartar-huerfanas
+              onClick={() => proteger(() => undefined, { ids: huerfanas, textos: TEXTOS_HUERFANAS })}
+            >
+              Descartar lo que ya no está en pantalla
+            </button>
+          )}
         </div>
       )}
       <div className="mt-4 flex flex-col gap-1">

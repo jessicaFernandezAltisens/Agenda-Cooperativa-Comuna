@@ -35,7 +35,9 @@ CRM tipo agenda para Cooperativa Comuna (Uruguay).
 - **Obtener:** cualquier perfil descarga `agenda-comuna-copia-AAAA-MM-DD-HHMMSS.json` con todos los datos confirmados (también las archivadas, el historial, los comandos aplicados y los rechazos registrados). No incluye claves ni sesión y no escribe nada.
 - **Restaurar:** solo Operación, y la agenda lo comprueba también al ejecutar. Se admiten copias v2 y v1 (v1 se migra con la migración existente). Elegir el archivo solo lo valida; nada cambia hasta marcar la confirmación y pulsar «Restaurar esta copia». Hay una sola escritura en `agenda-comuna:estado`, y si falla, lo anterior queda intacto y se puede reintentar.
 - **Se rechazan enteras:** las copias truncadas, de versión desconocida, con ids duplicados, con referencias inexistentes o con un historial incoherente.
-- **Bloqueos:** la restauración se bloquea mientras haya un rechazo sin registrar o una operación esperando reintento.
+- **Bloqueos:** la restauración se bloquea mientras haya un rechazo sin registrar o una operación esperando reintento (incluidas las de los formularios cuyo guardado falló).
+- **Guardada pero sin abrir:** si la copia restaurada se guardó pero la agenda no pudo abrirse con ella, lo dice así. «Probar de nuevo» solo vuelve a leer: no repite la escritura, no revierte y no carga la semilla.
+- **Salir con cambios sin guardar:** si un guardado falló, salir de la pantalla, cancelar el formulario o cerrar sesión pregunta «¿Querés salir sin guardar?» («Seguir editando» / «Salir sin guardar»). Los borradores no se guardan; cerrar o recargar la pestaña los pierde.
 - **Copia local dañada:** se puede restaurar desde la pantalla de aviso, sin semilla ni motor sobre la copia dañada.
 
 Son permisos de demostración, no seguridad real. Detalle en `docs/modelo-de-datos.md`, sección 26.

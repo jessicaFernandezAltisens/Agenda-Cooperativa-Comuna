@@ -15,7 +15,7 @@ import { CLAVE_PERSISTENCIA } from "@/lib/storage";
 import type { Reloj } from "@/motor/reloj";
 import { idOrganizacionSemilla as org } from "@/semilla/semilla";
 import type { PersistenciaV2 } from "@/types/persistencia";
-import { cerrarSesion, entrar } from "./apoyoReact";
+import { cerrarSesion, entrar, salirSinGuardar } from "./apoyoReact";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const INICIO = "2026-12-04T15:00:00.000Z"; // 12:00 en Montevideo: hoy = 2026-12-04
@@ -448,8 +448,9 @@ describe("Fase 3.4 · Errores, reintentos y conflictos", () => {
     expect(statusTexto(c)).toBe("");
     expect(agenda.instantanea()).toBe(estadoAntes);
     expect(document.activeElement).toBe(filaDe(org(2))!.querySelector('[role="alert"]')!.parentElement);
-    // Etapa: tampoco cambia nada visible.
+    // Etapa: tampoco cambia nada visible. (Fase 4.4, O-1: salir con el contacto sin guardar pide confirmación.)
     abrirFicha(c, org(6));
+    salirSinGuardar();
     fallaUnaEscritura();
     clic(boton(c, "Cambiar etapa"));
     clic(c.querySelector("#destino-en-pausa"));

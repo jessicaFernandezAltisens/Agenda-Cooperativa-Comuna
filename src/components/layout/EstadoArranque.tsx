@@ -32,7 +32,13 @@ export function EstadoArranque({ fase, onReintentar }: Props) {
     );
   }
   const { titulo, texto } =
-    fase.fase === "fallo-guardado"
+    fase.fase === "restauracion-sin-activar"
+      ? {
+          // Fase 4.4 (O-2): la escritura YA se hizo. No se afirma que los datos anteriores sigan intactos.
+          titulo: "Guardamos la copia restaurada, pero no pudimos abrir la agenda",
+          texto: "Guardamos la copia restaurada, pero no pudimos abrir la agenda con ella. Probá de nuevo o recargá la página. No hace falta volver a restaurar.",
+        }
+      : fase.fase === "fallo-guardado"
       ? {
           titulo: "No pudimos preparar la agenda",
           texto:
@@ -45,7 +51,7 @@ export function EstadoArranque({ fase, onReintentar }: Props) {
             texto: `Los datos de este navegador están en el formato anterior y no pudimos guardarlos actualizados, así que no cargamos nada a medias. ${NO_TOCAMOS} Probá de nuevo; si sigue pasando, revisá que el navegador permita guardar datos de este sitio.`,
           }
         : MENSAJES[fase.motivo];
-  const reintentable = fase.fase === "fallo-guardado" || fase.fase === "fallo-migracion";
+  const reintentable = fase.fase === "fallo-guardado" || fase.fase === "fallo-migracion" || fase.fase === "restauracion-sin-activar";
   return (
     <section role="alert" aria-labelledby="titulo-arranque" className="hoja max-w-2xl">
       <span aria-hidden="true" className="chincheta" />
@@ -54,6 +60,11 @@ export function EstadoArranque({ fase, onReintentar }: Props) {
           {titulo}
         </h2>
         <p>{texto}</p>
+        {fase.fase === "restauracion-sin-activar" && fase.intentos > 0 && (
+          <p role="status" data-reintento-apertura className="text-sm">
+            Volvimos a leer la copia guardada y todavía no pudimos abrirla (intento {fase.intentos}). No escribimos nada.
+          </p>
+        )}
         {reintentable && (
           <div>
             <button type="button" className="boton boton-primario" onClick={onReintentar}>

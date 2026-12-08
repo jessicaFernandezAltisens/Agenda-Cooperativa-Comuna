@@ -90,7 +90,7 @@ export function CambiarEtapa({
     <form
       onSubmit={guardar}
       onKeyDown={(e) => {
-        if (e.key === "Escape") onCancelar();
+        if (e.key === "Escape") operacion.salir(onCancelar); // O-1: confirma si el guardado falló
       }}
       aria-labelledby="etapa-panel-titulo"
       className="flex flex-col gap-3 rounded-md border-2 border-carbon bg-blanco p-4 shadow-pizarron-sm"
@@ -141,7 +141,7 @@ export function CambiarEtapa({
         Para finalizar esta organización tenés que solicitar un cierre. Un Revisor deberá aprobarlo.
         {base.etapa === "finalizado" && " Si la sacás de Finalizado, volver exige otro cierre aprobado."}
         {onSolicitarCierre && base.etapa !== "finalizado" && (
-          <button type="button" onClick={onSolicitarCierre} className="boton-secundario mt-2 block">
+          <button type="button" onClick={() => operacion.salir(onSolicitarCierre)} className="boton-secundario mt-2 block">
             Solicitar cierre
           </button>
         )}
@@ -168,7 +168,7 @@ export function CambiarEtapa({
             {reintento ? "Probá de nuevo" : "Guardá la etapa"}
           </button>
         )}
-        <button type="button" onClick={onCancelar} className="boton-secundario">
+        <button type="button" onClick={() => operacion.salir(onCancelar)} className="boton-secundario">
           Cancelar
         </button>
       </div>

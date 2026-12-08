@@ -122,6 +122,18 @@ export interface Motor {
    * espera por el reloj). Solo lectura; no cambia ninguna regla. Una restauración no puede descartarlas.
    */
   operacionesEnEspera(): number;
+  /** Fase 4.4 (O-1): ids de esas operaciones (para no contarlas dos veces junto con las de la interfaz). */
+  idsEnEspera(): readonly string[];
+  /**
+   * Fase 4.4 (O-1): la persona descartó EXPRESAMENTE esa operación. Olvida solo su reintento (R-8) o su espera por el
+   * reloj (R-23). Sin escrituras ni eventos; nunca toca los rechazos pendientes de registro (R-16).
+   */
+  abandonar(id: string): void;
+  /**
+   * Fase 4.4 (O-2): retira el motor tras una restauración. Deja de notificar y cualquier ejecución posterior devuelve
+   * `no-disponible` sin leer ni escribir nada. No se puede revertir.
+   */
+  retirar(): void;
 }
 
 const rechazo = (
@@ -478,7 +490,12 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
     return referencia;
   }
 
+  let retirado = false;
+
   function ejecutar(entrada: unknown): ResultadoEjecucion {
+    if (retirado) {
+      return { estado: "no-disponible", detalle: "Este motor ya no está en uso: la agenda se abrió con otra copia. No se guardó nada." };
+    }
     if (!confirmado) {
       return { estado: "no-disponible", detalle: `Los datos guardados no se pueden usar (${lectura.estado}). Quedaron intactos.` };
     }
@@ -585,5 +602,14 @@ export function crearMotor(opciones: OpcionesMotor = {}): Motor {
     },
     rechazosPendientes: () => [...sesion.values()].filter((e) => e.pendiente).length,
     operacionesEnEspera: () => new Set([...reintentosContacto.keys(), ...esperaReloj.keys()]).size,
+    idsEnEspera: () => [...new Set([...reintentosContacto.keys(), ...esperaReloj.keys()])],
+    abandonar: (id) => {
+      reintentosContacto.delete(id);
+      esperaReloj.delete(id);
+    },
+    retirar: () => {
+      retirado = true;
+      suscriptores.clear();
+    },
   };
 }

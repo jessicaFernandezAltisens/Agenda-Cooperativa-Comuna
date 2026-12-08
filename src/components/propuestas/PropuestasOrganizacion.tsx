@@ -4,6 +4,7 @@ import { FormularioImporte } from "@/components/propuestas/FormularioImporte";
 import { HistorialRevisiones } from "@/components/propuestas/HistorialRevisiones";
 import { RegistrarDecision } from "@/components/propuestas/RegistrarDecision";
 import { mostrarDecision, mostrarNuevaPropuesta, mostrarNuevaRevision, vigente } from "@/estado/propuestas";
+import { AmbitoOperaciones, useProteccionSalida } from "@/estado/ProteccionSalida";
 import { estadoPropuesta, propuestasDeOrganizacion } from "@/lib/consultas";
 import { formatoInstante, nombreActor } from "@/lib/formato";
 import { formatoImporte } from "@/lib/importes";
@@ -26,7 +27,10 @@ type Abierto =
 export function PropuestasOrganizacion({ organizacion, datos }: { organizacion: Organizacion; datos: Readonly<PersistenciaV2> }) {
   const { perfil, actor } = usePerfilActivo();
   const propuestas = propuestasDeOrganizacion(datos, organizacion.id);
-  const [abierto, setAbierto] = useState<Abierto>(null);
+  const [abierto, fijarAbierto] = useState<Abierto>(null);
+  // Fase 4.4 (O-1): abrir otro panel de la sección desmonta el actual; si su guardado falló, se confirma antes.
+  const { proteger } = useProteccionSalida();
+  const setAbierto = (a: Abierto) => (a === null ? fijarAbierto(null) : proteger(() => fijarAbierto(a), { ambitos: ["propuestas"] }));
   const [aviso, setAviso] = useState<{ texto: string; n: number } | null>(null);
   const [historial, setHistorial] = useState<ReadonlySet<PropuestaId>>(new Set());
   const zonaAviso = useRef<HTMLDivElement>(null);
@@ -55,75 +59,82 @@ export function PropuestasOrganizacion({ organizacion, datos }: { organizacion: 
     });
 
   return (
-    <section aria-labelledby="propuestas-titulo" className="mt-6 border-t-2 border-carbon/20 pt-5" data-propuestas>
-      <h3 id="propuestas-titulo" className="text-xl font-bold">
-        Propuestas comerciales
-      </h3>
-      <p className="mt-1 text-sm">Lo que le ofrecemos a la organización y su respuesta. No son las solicitudes de corrección o cierre.</p>
+    <AmbitoOperaciones nombre="propuestas">
+      <section aria-labelledby="propuestas-titulo" className="mt-6 border-t-2 border-carbon/20 pt-5" data-propuestas>
+        <h3 id="propuestas-titulo" className="text-xl font-bold">
+          Propuestas comerciales
+        </h3>
+        <p className="mt-1 text-sm">Lo que le ofrecemos a la organización y su respuesta. No son las solicitudes de corrección o cierre.</p>
 
-      <div ref={zonaAviso} tabIndex={-1} role="status" className="mt-3 empty:hidden" data-aviso-propuestas>
-        {aviso && <p className="rounded-md border-2 border-carbon bg-oliva-claro px-3 py-2 text-sm font-medium">{aviso.texto}</p>}
-      </div>
+        <div ref={zonaAviso} tabIndex={-1} role="status" className="mt-3 empty:hidden" data-aviso-propuestas>
+          {aviso && <p className="rounded-md border-2 border-carbon bg-oliva-claro px-3 py-2 text-sm font-medium">{aviso.texto}</p>}
+        </div>
 
-      {mostrarNuevaPropuesta(perfil, organizacion) &&
-        (abierto?.tipo === "nueva-propuesta" ? (
-          <div className="mt-3">
-            <FormularioImporte
-              modo={{ tipo: "propuesta", organizacion }}
-              datos={datos}
-              onGuardada={exito}
-              onCancelar={() => {
-                cancelar();
-                setVolverANueva((n) => n + 1);
-              }}
-            />
-          </div>
-        ) : (
-          <button
-            ref={botonNueva}
-            type="button"
-            data-retorno="nueva-propuesta"
-            onClick={() => {
-              setAbierto({ tipo: "nueva-propuesta" });
-              setAviso(null);
-            }}
-            className="boton-primario mt-3"
-          >
-            <span aria-hidden="true">+</span>
-            Nueva propuesta
-          </button>
-        ))}
-
-      {propuestas.length === 0 ? (
-        <p className="mt-3 rounded-md border-2 border-dashed border-carbon/50 bg-papel px-3 py-3 text-sm" data-sin-propuestas>
-          Todavía no hay propuestas para esta organización.
-        </p>
-      ) : (
-        <ul className="mt-4 flex flex-col gap-4" aria-label="Propuestas de la organización">
-          {[...propuestas].reverse().map((p) => (
-            <Propuesta
-              key={p.id}
-              propuesta={p}
-              organizacion={organizacion}
-              datos={datos}
-              abierto={abierto}
-              setAbierto={(a) => {
-                setAbierto(a);
+        {mostrarNuevaPropuesta(perfil, organizacion) &&
+          (abierto?.tipo === "nueva-propuesta" ? (
+            <div className="mt-3">
+              <FormularioImporte
+                modo={{ tipo: "propuesta", organizacion }}
+                datos={datos}
+                onGuardada={exito}
+                onCancelar={() => {
+                  cancelar();
+                  setVolverANueva((n) => n + 1);
+                }}
+              />
+            </div>
+          ) : (
+            <button
+              ref={botonNueva}
+              type="button"
+              data-retorno="nueva-propuesta"
+              onClick={() => {
+                setAbierto({ tipo: "nueva-propuesta" });
                 setAviso(null);
               }}
-              exito={exito}
-              cancelar={cancelar}
-              historialAbierto={historial.has(p.id)}
-              alternarHistorial={() => alternarHistorial(p.id)}
-              acciones={{
-                decision: mostrarDecision(perfil, actor.id, p, organizacion),
-                revision: mostrarNuevaRevision(perfil, p, organizacion),
-              }}
-            />
+              className="boton-primario mt-3"
+            >
+              <span aria-hidden="true">+</span>
+              Nueva propuesta
+            </button>
           ))}
-        </ul>
-      )}
-    </section>
+
+        {propuestas.length === 0 ? (
+          <p className="mt-3 rounded-md border-2 border-dashed border-carbon/50 bg-papel px-3 py-3 text-sm" data-sin-propuestas>
+            Todavía no hay propuestas para esta organización.
+          </p>
+        ) : (
+          <ul className="mt-4 flex flex-col gap-4" aria-label="Propuestas de la organización">
+            {[...propuestas].reverse().map((p) => (
+              <Propuesta
+                key={p.id}
+                propuesta={p}
+                organizacion={organizacion}
+                datos={datos}
+                abierto={abierto}
+                setAbierto={(a) =>
+                  proteger(
+                    () => {
+                      fijarAbierto(a);
+                      setAviso(null);
+                    },
+                    { ambitos: ["propuestas"] },
+                  )
+                }
+                exito={exito}
+                cancelar={cancelar}
+                historialAbierto={historial.has(p.id)}
+                alternarHistorial={() => alternarHistorial(p.id)}
+                acciones={{
+                  decision: mostrarDecision(perfil, actor.id, p, organizacion),
+                  revision: mostrarNuevaRevision(perfil, p, organizacion),
+                }}
+              />
+            ))}
+          </ul>
+        )}
+      </section>
+    </AmbitoOperaciones>
   );
 }
 

@@ -501,7 +501,10 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | Fase 4.3 · Migración v1 → v2 (`tests/migracion.test.tsx`: conservación, rechazos, escritura única, fallo y reintento, arranque e interfaz): MG1–MG35 y MG27b | 36 |
 | **Subtotal hasta la Fase 4.3** | **705** |
 | Fase 4.4 · Copias de seguridad JSON (`tests/restauracion.test.tsx`: generación, validación previa, confirmación, escritura atómica, recuperación, motor, permisos y pendientes): RS1–RS45 | 45 |
-| **Total** | **750**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 4.4 (implementación principal)** | **750** |
+| Fase 4.4 · O-2: escritura correcta y activación fallida (`tests/restauracionActivacion.test.tsx`): AR1–AR19 | 19 |
+| Fase 4.4 · O-1: operaciones con guardado fallido y confirmación antes de salir (`tests/operacionesSinGuardar.test.tsx`): OS·a, OS·b y OS·c en cinco escenarios, más OS1–OS10 | 25 |
+| **Total** | **794**, sin fallos esperados, omitidas ni pendientes |
 
 Fase 3.9: se adaptó una comprobación anterior. OU12 buscaba el texto «requiere una revisión» en el aviso de Finalizado; el texto se desambiguó (podía confundirse con una revisión comercial) y ahora dice «requiere una solicitud de ajuste que apruebe un Revisor»; OU12 comprueba lo mismo con el texto nuevo. Pruebas de control: 15 regresiones introducidas a propósito (sin «Contacto registrado hoy», sin el guardián del clic, «ya hoy» que tapa el reintento, sin control de duplicado al continuar o al confirmar, reintentos bloqueados, sin normalizar espacios, partida ignorada, rechazadas contadas como pendientes, comparación que nunca coincide, sin retorno del foco, sin Escape en propuestas, sin foco tras cancelar el alta, jerarquía de títulos del panel del Revisor, texto ambiguo de Finalizado); todas hicieron fallar al menos una prueba. El guardián del clic no se detectaba al principio (el botón desactivado no tiene acción) y se añadió AU2b, que cubre el único caso en que actúa: pasada la medianoche, antes del siguiente aviso del calendario.
 
@@ -1444,18 +1447,26 @@ Una copia inválida se rechaza **entera**: no se descartan registros defectuosos
 
 ### 26.5 Sustitución del motor y del estado
 
-Tras el guardado correcto, la agenda crea un **motor nuevo** con el mismo adaptador y reloj. Lee la copia recién guardada y empieza sin memorias de sesión: rechazos y conflictos recordados, R-8, R-23 y fecha compatible (la de hoy). Al motor anterior se le quita la suscripción, de modo que ya no puede cambiar lo que se ve (RS31). La fase pasa a `lista` con `origen: "restaurado"` y una `generacion` nueva:
+Tras el guardado correcto, **antes de crear nada**, la agenda quita la suscripción al motor anterior y lo **retira** (`motor.retirar()`): deja de notificar y cualquier ejecución posterior devuelve `no-disponible` sin leer ni escribir (RS31, AR6). Lo guardado ya no es su copia, así que no puede volver a sobrescribirla.
+
+Después crea un **motor nuevo** con el mismo adaptador y reloj, dentro de un `try/catch`. Lo acepta **solo** si la lectura es `valida` y su estado coincide íntegramente (`iguales`) con la candidata restaurada. No acepta una lectura inexistente (que daría un estado vacío provisional), inválida, de versión desconocida ni de otra copia (§26.10). El motor nuevo empieza sin memorias de sesión: rechazos y conflictos recordados, R-8, R-23 y fecha compatible (la de hoy). La fase pasa a `lista` con `origen: "restaurado"` y una `generacion` nueva:
 
 - el panel se vuelve a montar (`key`), sin vistas, filtros ni estados de operación que apunten a registros de la copia anterior;
 - un aviso (`role="status"`, con el foco) informa del éxito con las cantidades restauradas.
 
-Los comandos aplicados de la copia siguen siendo idempotentes (RS33). Un comando recordado como conflicto en la sesión anterior se evalúa de nuevo contra la copia restaurada (RS32).
+**Idempotencia.** Los comandos **incluidos** en la copia restaurada (`comandosAplicados`) conservan su idempotencia: reenviarlos devuelve `repetido` sin escribir (RS33). Los comandos aplicados **después** de generar esa copia no están en ella y **no** conservan esa garantía: tras restaurar una copia antigua, el motor no los conoce y, si se reenvían con el mismo id, se evalúan y pueden aplicarse otra vez. Un comando recordado como conflicto en la sesión anterior se evalúa de nuevo contra la copia restaurada (RS32).
 
 ### 26.6 Información pendiente
 
-- **Bloquea la restauración:** rechazos definitivos cuyo registro técnico sigue pendiente (R-16-1) y operaciones guardadas para reintentar (R-8 tras un fallo de guardado, R-23 en espera por el reloj). Se cuentan con `pendientesDeRestauracion()`, que usa `motor.operacionesEnEspera()`, un método nuevo de solo lectura.
-- La interfaz explica qué hay pendiente y no muestra el botón de restaurar. La agenda vuelve a comprobarlo al ejecutar (`bloqueada`, sin escrituras). Se resuelve completando esa operación: el rechazo se registra con la siguiente escritura correcta, el contacto o la operación en espera se reintenta. No hay escrituras automáticas para resolverlo (RS41, RS42, RS44).
-- **Borradores:** «Copias de seguridad» solo se abre desde el pizarrón, que no tiene formularios con datos escritos. Con un formulario o una ficha abiertos el acceso no está (RS41). Abrir la vista de copias, como el historial, deja el pizarrón; no hay borradores que descartar.
+- **Bloquea la restauración:**
+  - rechazos definitivos cuyo registro técnico sigue pendiente (R-16-1);
+  - operaciones guardadas para reintentar en el motor (R-8 tras un fallo de guardado, R-23 en espera por el reloj);
+  - desde la corrección de O-1, las **operaciones de la interfaz cuyo guardado falló** y que todavía se pueden reintentar (§26.10).
+
+  `pendientesDeRestauracion()` cuenta cada operación **una sola vez** (unión de `motor.idsEnEspera()` y del registro de la interfaz).
+- La interfaz explica qué hay pendiente y no muestra el botón de restaurar. La agenda vuelve a comprobarlo al ejecutar (`bloqueada`, sin escrituras), también si se la invoca directamente. Se resuelve completando la operación (el rechazo se registra con la siguiente escritura correcta; el contacto, la operación en espera o el formulario se reintentan) o **descartándola expresamente**. No hay escrituras automáticas para resolverlo (RS41, RS42, RS44, OS·a, OS8).
+- **Borradores:** viven en los formularios abiertos y **no se persisten**. El pizarrón **sí** tiene formularios con datos escritos: el del Revisor muestra «Solicitudes por revisar», con la decisión y su motivo, y el de Operación tiene «Registrar contacto» en «Sin contacto». Desde la corrección de O-1, salir de una pantalla o de un panel con una operación cuyo guardado falló pide confirmación (§26.10). Un borrador que nunca se intentó guardar no se protege: no es una operación pendiente, y salir lo descarta como siempre.
+- **Cerrar o recargar la pestaña** puede perder información que nunca se guardó (borradores y operaciones con guardado fallido). Solo los rechazos pendientes de R-16 activan el aviso del navegador (`beforeunload`, Fase 4.2).
 
 ### 26.7 Recuperación ante fallos y desde un estado no utilizable
 
@@ -1507,7 +1518,75 @@ Un envoltorio transparente de `crearMotor` permite comprobar que el motor anteri
 
 La validación de la candidata en la agenda (paso 9) y en `guardarRestauracion` es redundante a propósito: si se quitan las dos a la vez, nada la sustituye; si se quita una, la otra rechaza la escritura.
 
-### 26.10 Riesgos residuales y limitaciones de localStorage
+Las correcciones de O-1 y O-2 tienen sus propios controles en §26.10. RS31 se reforzó: antes solo comprobaba que el motor anterior no cambiara la vista; ahora exige que no ejecute ni escriba. RS41, EC21, HM30 y PU27 confirman «Salir sin guardar» donde navegan tras un guardado fallido.
+
+### 26.10 Correcciones finales O-1 y O-2
+
+**O-2 · Escritura correcta y activación fallida.** Hay que distinguir dos casos:
+
+- **A. Fallo antes de guardar:** no se escribió nada; la copia y el motor anteriores siguen intactos y operativos. El mensaje es el de siempre: «Los datos anteriores siguen como estaban» (RS23, AR19).
+- **B. Se guardó, pero no se pudo abrir:** la copia restaurada **ya está persistida**. El motor anterior está retirado y la agenda queda sin motor operativo. `restaurar` devuelve `guardada-sin-activar` y la fase pasa a `restauracion-sin-activar`. Entonces:
+  - ningún comando se ejecuta y no se ofrece restaurar otra vez;
+  - no se repite la escritura, no se revierte y no se carga la semilla;
+  - el mensaje no afirma que los datos anteriores sigan intactos: «Guardamos la copia restaurada, pero no pudimos abrir la agenda con ella. Probá de nuevo o recargá la página. No hace falta volver a restaurar.»;
+  - **«Probar de nuevo»** solo **lee**: crea un motor y lo acepta únicamente si la copia es válida y coincide con la candidata restaurada, que se conserva mientras dure la fase. No pasa por la inicialización, que podría sembrar. Si vuelve a fallar, mantiene la fase e informa del intento («No escribimos nada»).
+  - **Al recargar**, la copia persistida se abre por el arranque normal.
+
+  No se garantiza que otra pestaña no haya cambiado el almacenamiento después (R-4). En ese caso «Probar de nuevo» no abre esa otra copia, y al recargar se abre lo que haya.
+
+**O-1 · Operaciones con guardado fallido.**
+
+- `useOperacion` anota en la agenda, **solo en memoria**, cada operación cuyo guardado falló (`fallo-persistencia`) o que espera por el reloj (`reloj-incompatible`). Anota su id, su ámbito (la sección de la pantalla) y cómo descartarla en pantalla. El comando, su id y el borrador siguen en el componente.
+- **Se libera** al aplicarse, al terminar de forma definitiva (rechazo o conflicto), al sustituirla por otra con datos distintos o con un descarte **confirmado**, que también olvida su R-8/R-23 (`motor.abandonar`).
+- **No se libera** al desmontar el componente: la operación queda anotada fuera de pantalla. No hay claves nuevas, borradores persistidos ni eventos por anotar o liberar.
+- **Confirmación antes de abandonar** (`ProteccionSalida`). Las acciones que desmontan una operación así preguntan: «Hay cambios que no pudimos guardar. Si salís ahora, vas a perderlos. ¿Querés salir sin guardar?».
+  - Qué pregunta:
+    - todas las navegaciones del panel: Volver, Volver al pizarrón, abrir una ficha, Editar datos, Nueva organización, Historial (también el de la ficha), Archivadas y Copias de seguridad;
+    - «Cerrar sesión», que es también la forma de cambiar de perfil;
+    - el «Cancelar» y la tecla Escape de cada formulario;
+    - abrir otro panel en la misma sección (propuestas, solicitudes y la revisión del pizarrón).
+  - Una sección no pregunta por otra.
+  - «Seguir editando» (la opción con el foco por defecto) no cambia nada: borrador, comando, id y reintento intactos, cero escrituras, y el foco vuelve a donde estaba.
+  - «Salir sin guardar» descarta solo esas operaciones y continúa, sin escrituras, eventos ni antecedentes.
+  - Los rechazos pendientes de R-16 no se descartan nunca por esta vía.
+- **Sin bloqueos permanentes.** Si una operación quedó fuera de pantalla (por ejemplo, al archivar la organización con otro panel de la ficha abierto), «Copias de seguridad» ofrece «Descartar lo que ya no está en pantalla», con la misma confirmación (OS9).
+
+**Pruebas:** AR1–AR19 (O-2) y 25 de O-1:
+
+- en cada uno de los cinco escenarios del diagnóstico (alta, edición, cambio de etapa, propuesta y decisión del Revisor):
+  - OS·a: fallo, borrador e id conservados, pendiente contado y restauración directa bloqueada;
+  - OS·b: confirmación, «Seguir editando» sin pérdida y reintento con un solo efecto;
+  - OS·c: descarte sin escrituras y liberación;
+- OS1–OS10: cierre de sesión, Copias desde el pizarrón del Revisor, Historial y Archivadas, otras salidas y Escape, secciones independientes, doble contabilización, R-23, R-16, huérfanas y permisos.
+
+**Controles de mutación.** Cada protección se eliminó a propósito y hizo fallar al menos una prueba:
+
+| Protección eliminada | Pruebas que fallan |
+|---|---|
+| Retirar el motor anterior | AR6, RS31 |
+| No aceptar una lectura inexistente | AR4, AR10, AR12 |
+| No aceptar una copia distinta | AR5, AR12, AR16 |
+| No repetir la escritura al reintentar | AR9, AR10, AR15, AR16 |
+| Reintentar sin pasar por la inicialización | AR9–AR11, AR15, AR16, AR18 |
+| Informar éxito solo con motor activo | AR1–AR7, AR9, AR10, AR12–AR16, AR18 |
+| «Probar de nuevo» en la recuperación | AR13, AR15, AR16 |
+| Motor retirado que no ejecuta | AR6, RS31 |
+| Bloqueo por pendientes ordinarios | OS·a, OS6, OS8, OS9 |
+| Confirmación antes de descartar | OS·b, OS·c, OS1–OS5, OS7–OS9, RS41 |
+| Liberar la operación descartada | OS·c, OS1–OS3, OS7–OS9 |
+| No tratar el desmontaje como descarte | OS9 |
+| Liberar tras aplicarse | OS·b |
+| Protección de «Cerrar sesión» | OS1 |
+| Protección de la navegación del panel | OS·b, OS·c, OS2–OS4, OS7, OS8, RS41 |
+| Protección del «Cancelar» de cada formulario | OS·b, OS·c, OS4 |
+| Ámbitos (una sección no pregunta por otra) | OS5 |
+| Olvidar R-8/R-23 al descartar | OS3, OS7 |
+| Contar una sola vez | OS3, OS6, OS7, RS41 |
+| Proteger también la espera por el reloj | OS7 |
+
+**Siguen documentados** R-4 (varias pestañas), R-16e, CV16 y las limitaciones de R-23 (arranque con el reloj atrasado: corregir la fecha y recargar).
+
+### 26.11 Riesgos residuales y limitaciones de localStorage
 
 - **Una sola copia y sin deshacer:** no se permiten claves de respaldo, así que restaurar reemplaza los datos sin posibilidad de volver atrás salvo con otro archivo. La interfaz recomienda descargar una copia antes.
 - **Tamaño:** `localStorage` admite unos 5 MB por sitio (según el navegador). Un archivo mayor se rechaza sin leerlo; una copia válida que no quepa da `fallo-guardado` y lo anterior queda intacto.
@@ -1515,13 +1594,17 @@ La validación de la candidata en la agenda (paso 9) y en `guardarRestauracion` 
 - **Copias v1:** se restauran con el historial vacío, como en la migración.
 - **Reloj:** una copia con fechas posteriores a la del dispositivo se rechaza; no hay recuperación automática (R-23).
 - **Privacidad:** el archivo descargado contiene todos los datos de la agenda en texto plano; protegerlo es responsabilidad de quien lo guarda.
+- **Información nunca guardada:** los borradores no se persisten. Cerrar o recargar la pestaña pierde los borradores y las operaciones con guardado fallido, sin aviso salvo los rechazos de R-16 (O-1).
+- **Restauración guardada sin abrir (O-2):** la recuperación no repite la escritura ni revierte. Si otra pestaña cambia la clave mientras tanto (R-4), «Probar de nuevo» no abre esa otra copia, y la recarga abre lo que haya; si la clave desapareció, la recarga parte de cero con la semilla, como cualquier arranque.
 
-### 26.11 Criterios
+### 26.12 Criterios
 
 - **CA-12:** con esta fase queda **cubierto por pruebas**:
   - un fallo real del adaptador conserva el estado (RS23) y la candidata (RS24);
   - la migración válida preserva los ids, al arrancar (MG2) y al restaurar (RS10, RS40);
-  - una copia inválida no se restaura parcialmente, ni al arrancar ni desde un archivo (RS11–RS18, RS45).
+  - una copia inválida no se restaura parcialmente, ni al arrancar ni desde un archivo (RS11–RS18, RS45);
+  - una restauración guardada que no se pudo abrir no se repite, no se revierte ni siembra (AR1–AR19);
+  - un guardado fallido conserva el borrador hasta un descarte confirmado (OS·a–OS·c).
 
   Sigue figurando como **parcialmente verificado** hasta la validación integral de la Fase 4.5.
 - **CA-10** sigue parcialmente verificado. **CA-14** y **CA-16** siguen pendientes.

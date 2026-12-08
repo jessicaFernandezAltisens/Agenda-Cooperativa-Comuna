@@ -31,3 +31,13 @@ export function entrar(c: HTMLElement, { clave = CLAVE_DEMO, perfil = "operacion
 export function cerrarSesion(c: HTMLElement) {
   act(() => botonPorTexto(c, "Cerrar sesión")!.click());
 }
+
+/**
+ * Fase 4.4 (O-1): tras un guardado fallido, salir de la pantalla pide confirmación. Comprueba que el diálogo está y
+ * confirma «Salir sin guardar».
+ */
+export function salirSinGuardar() {
+  const boton = document.querySelector<HTMLButtonElement>("[data-dialogo-salida] [data-salir-sin-guardar]");
+  if (!boton) throw new Error("Falta la confirmación «Hay cambios que no pudimos guardar»");
+  act(() => boton.click());
+}
