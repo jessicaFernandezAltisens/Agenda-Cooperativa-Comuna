@@ -504,7 +504,9 @@ No se persiste por separado: es el `estadoAnterior` del primer evento de cada re
 | **Subtotal hasta la Fase 4.4 (implementación principal)** | **750** |
 | Fase 4.4 · O-2: escritura correcta y activación fallida (`tests/restauracionActivacion.test.tsx`): AR1–AR19 | 19 |
 | Fase 4.4 · O-1: operaciones con guardado fallido y confirmación antes de salir (`tests/operacionesSinGuardar.test.tsx`): OS·a, OS·b y OS·c en cinco escenarios, más OS1–OS10 | 25 |
-| **Total** | **794**, sin fallos esperados, omitidas ni pendientes |
+| **Subtotal hasta la Fase 4.4** | **794** |
+| Fase 4.5 · Integración de las fases 4.1–4.4 (`tests/integracionFase4.test.ts`): IF1–IF3 | 3 |
+| **Total** | **797**, sin fallos esperados, omitidas ni pendientes |
 
 Fase 3.9: se adaptó una comprobación anterior. OU12 buscaba el texto «requiere una revisión» en el aviso de Finalizado; el texto se desambiguó (podía confundirse con una revisión comercial) y ahora dice «requiere una solicitud de ajuste que apruebe un Revisor»; OU12 comprueba lo mismo con el texto nuevo. Pruebas de control: 15 regresiones introducidas a propósito (sin «Contacto registrado hoy», sin el guardián del clic, «ya hoy» que tapa el reintento, sin control de duplicado al continuar o al confirmar, reintentos bloqueados, sin normalizar espacios, partida ignorada, rechazadas contadas como pendientes, comparación que nunca coincide, sin retorno del foco, sin Escape en propuestas, sin foco tras cancelar el alta, jerarquía de títulos del panel del Revisor, texto ambiguo de Finalizado); todas hicieron fallar al menos una prueba. El guardián del clic no se detectaba al principio (el botón desactivado no tiene acción) y se añadió AU2b, que cubre el único caso en que actúa: pasada la medianoche, antes del siguiente aviso del calendario.
 
@@ -1608,4 +1610,60 @@ Las correcciones de O-1 y O-2 tienen sus propios controles en §26.10. RS31 se r
 
   Sigue figurando como **parcialmente verificado** hasta la validación integral de la Fase 4.5.
 - **CA-10** sigue parcialmente verificado. **CA-14** y **CA-16** siguen pendientes.
+
+## 27. Validación adversa integral de la Fase 4 (Fase 4.5)
+
+Las fases 4.1–4.4 se validaron juntas. Se reutilizaron las 794 pruebas existentes y solo se añadieron las cadenas entre funcionalidades que ninguna prueba recorría entera (IF1–IF3, `tests/integracionFase4.test.ts`). No se repitieron controles de mutación ni capturas: siguen valiendo los de §23–§26. **No se encontró ningún defecto**; no se modificó la implementación.
+
+### 27.1 Matriz de comprobaciones
+
+| # | Comprobación | Pruebas existentes | Cadena nueva |
+|---|---|---|---|
+| 1 | Doble envío: mismo resultado, un efecto | Motor (idempotencia, D-8), RS33 | IF1 (también tras migrar y tras restaurar) |
+| 2 | Mismo id con otros datos: rechazo sin escrituras | Motor (`id-reutilizado`), R-8 (RR) | IF1 |
+| 3 | Revisión desactualizada: conflicto, cero escrituras, borrador conservado | CV1–CV18 (borrador en la interfaz) | IF1 |
+| 4 | Fallo real: estado intacto, reintento con el mismo id | RC/RP, OS·a–OS·c, RS23, AR19 | IF1 |
+| 5 | Migración v1 → v2: ids, cantidades, referencias | MG1–MG35 | IF1, IF2 |
+| 6 | Restauración válida: confirmación, una escritura, motor nuevo | RS9, RS21, RS22, RS31, AR1–AR19 | IF1 |
+| 7 | Restauración inválida: rechazo íntegro, sin escrituras ni semilla | RS11–RS19, RS28, RS45 | IF2 (sobre una copia migrada) |
+| 8 | R-8, R-16, R-23, migración y restauración juntos | RS44, RL/RR, RP, MG35 | IF1 (cadena completa) |
+| 9 | Pendientes y permisos de los tres perfiles | OS1–OS10, RS37–RS42 | IF3 |
+| 10 | Recarga, integridad histórica, clave única | RS29, RS35, AR17, MG26, MG33 | IF1 (revisiones ordenadas, ids únicos, `validarV2`) |
+
+**IF1** recorre una cadena completa:
+1. Parte de una copia v1, que se migra al entrar con una sola escritura.
+2. Prueba el doble envío, el id reutilizado, el conflicto y un requisito inválido.
+3. Provoca un fallo real con reintento (R-8), un rechazo cuyo registro falla y viaja en la siguiente escritura (R-16-1) y una operación en espera por el reloj que después se aplica (R-23).
+4. Saca una copia, hace una operación posterior y restaura la copia.
+5. Reenvía comandos de antes y de después de la copia, y recarga.
+
+**IF2** intenta restaurar cuatro copias inválidas sobre datos migrados y después restaura la propia v1. **IF3** comprueba que una operación R-8 y un formulario con guardado fallido bloquean la restauración y se cuentan por separado, que Revisor y Auditor no tienen permiso y que el bloqueo se levanta con un descarte expreso.
+
+### 27.2 Estado de negocio y registros técnicos
+
+- Un **conflicto de versión** no escribe nada (Fase 4.1).
+- Un **rechazo definitivo** (regla, permiso o datos) deja intactos el estado de negocio (organizaciones, propuestas, solicitudes y eventos) y la revisión global. Solo añade su **registro técnico** en `antecedentesRechazados`, con una escritura (D-9, IF1).
+- Un **fallo de persistencia** no deja nada: ni efecto ni registro.
+
+### 27.3 Criterios CA-10, CA-11 y CA-12
+
+| Criterio | Estado en la rama | Evidencia | Qué impide o limita la demostración |
+|---|---|---|---|
+| **CA-10** · Mismo id y datos: un efecto y el mismo resultado; otros datos: rechazo sin escrituras | **Parcialmente verificado** | Comandos aplicados, en sesión y tras recargar, migrar o restaurar la copia que los incluye (D-8, RS33, IF1). Id reutilizado sin escrituras | (1) Un conflicto no se persiste y tras recargar se vuelve a evaluar (CV16). (2) Un rechazo cuyo registro técnico nunca llegó a guardarse se vuelve a evaluar tras recargar (R-16 residual, R-16e; R-16-2 no autorizada). (3) Al restaurar una copia antigua, los comandos posteriores a esa copia no conservan la idempotencia (§26.5, IF1). (4) Varias pestañas (R-4) |
+| **CA-11** · Revisión desactualizada o requisito inválido: estado confirmado íntegro y condición visible | **Verificado** (pendiente de integración en `main`) | Conflictos: cero escrituras, estado y borrador intactos, aviso visible (CV1–CV18). Requisitos inválidos: estado de negocio y revisión intactos, condición visible (§27.2, IF1) | El rechazo definitivo escribe su registro técnico, por diseño (D-9): no es estado de negocio |
+| **CA-12** · Fallo real conserva estado y borrador; la migración preserva ids; una copia inválida no restaura parcialmente | **Verificado** (pendiente de integración en `main`) | Estado: RC, RS23, AR19, IF1. Borrador: OS·a–OS·c (hasta un descarte confirmado). Ids: MG, RS10, IF1, IF2. Sin restauración parcial: MG19–MG24, RS11–RS19, RS45, IF2 | Alcance: el borrador se conserva en la sesión; los borradores no se persisten, así que cerrar o recargar la pestaña los pierde (no es un fallo del adaptador) |
+
+Siguen pendientes CA-14 (resúmenes y exportaciones, Fase 5) y CA-16 (entrega). La Fase 4 aún no está integrada en `main`.
+
+### 27.4 Limitaciones residuales
+
+Siguen vigentes, sin cambios:
+
+- R-4: sin sincronización entre pestañas;
+- R-16 residual y R-16e;
+- CV16;
+- R-23: arrancar con el reloj atrasado exige corregir la fecha y recargar;
+- la pérdida de borradores y de operaciones con guardado fallido al cerrar o recargar la pestaña;
+- restaurar no se puede deshacer sin otra copia;
+- el límite de unos 5 MB de `localStorage`.
 
