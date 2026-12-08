@@ -29,7 +29,7 @@ La aplicación es una **demostración local**: funciona íntegramente en el nave
 - **Conciliación:** panel de solo consulta que recalcula los totales desde los registros y su historial y los compara con lo que muestran el resumen, el pizarrón, las archivadas y las fichas, detallando cualquier diferencia.
 - **Exportación CSV:** descarga de las organizaciones del filtro vigente (activas o archivadas), conciliada fila a fila con los registros.
 - **Robustez:**
-  - un mismo comando nunca tiene dos efectos y un conflicto de versión no modifica nada;
+  - reenviar un mismo comando con los mismos datos no repite su efecto (idempotencia, con las excepciones documentadas en CA-10), y un conflicto de versión no modifica nada;
   - si un guardado falla, se conserva lo escrito y se puede reintentar;
   - antes de abandonar una operación sin guardar, se pide confirmación;
   - los datos del formato anterior se actualizan automáticamente.
