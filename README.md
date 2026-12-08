@@ -1,6 +1,6 @@
 # Agenda Comuna
 
-[![CI](https://github.com/jessicaFernandezAltisens/Agenda-comuna/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jessicaFernandezAltisens/Agenda-comuna/actions/workflows/ci.yml)
+[![CI](https://github.com/jessicaFernandezAltisens/Agenda-Cooperativa-Comuna/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jessicaFernandezAltisens/Agenda-Cooperativa-Comuna/actions/workflows/ci.yml)
 
 ## Descripción y objetivo del producto
 

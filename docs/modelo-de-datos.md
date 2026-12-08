@@ -870,14 +870,14 @@ Riesgos: R-20 y R-22 resueltos en la interfaz (el motor no cambia). Sin cambios 
 
 | Comprobación | Resultado |
 |---|---|
-| `main` remoto | `a2625d71173a6fed742a586419fc4ea51b33b334`, el esperado |
-| Rama aprobada | `fase-3.9-auditoria-funcional-accesibilidad` en `2a50d860061bacdb7976360c60f4fc92ec2c5457`, local y remota |
+| `main` remoto | `cbb0d6432195798686450dd6a8b7637b93517047`, el esperado |
+| Rama aprobada | `fase-3.9-auditoria-funcional-accesibilidad` en `5174dab836bc2e352f5d7dc76cf7e9125a4ec81d`, local y remota |
 | Ascendencia | `main` es antecesor de la rama aprobada: integración posible por avance rápido |
-| Cadena de commits | Lineal, 9 commits (3.1 `bee5f5b`, 3.2 `360f8ae`, 3.3 `3593752`, 3.4 `3d76cf7`, 3.5 `770e166`, 3.6 `d0dbb92`, 3.7 `6cc6efc`, 3.8 `a09fae5`, 3.9 `2a50d86`) y sin commits de fusión |
+| Cadena de commits | Lineal, 9 commits (3.1 `20e1ebf`, 3.2 `c66ea81`, 3.3 `aae8a5c`, 3.4 `aa511c8`, 3.5 `1f0f723`, 3.6 `3e32f06`, 3.7 `bcb8fa6`, 3.8 `14e646a`, 3.9 `5174dab`) y sin commits de fusión |
 | Diff respecto a `main` | 70 archivos. Sin cambios en `src/motor`, `src/semilla`, `src/types` ni `.github`. `validacion.ts` solo exporta dos comprobaciones existentes (Fases 3.3 y 3.5), sin reglas nuevas. `package.json` añade solo `jsdom` (pruebas, Fase 3.1). `vitest.config.ts` incluye `.tsx`. `config/perfiles.ts` solo cambia los textos de interfaz. Ninguna prueba de las Fases 1 y 2 se ha modificado |
 | Ramas | Antes del cierre había 20 ramas en el remoto: `main` y 19 ramas de fase anteriores, que se conservan con sus SHA. El cierre añade la rama `fase-3.10-integracion-cierre`, con lo que hay 21 en total |
 
-### 22.2 Validación técnica (clon limpio de `2a50d86`)
+### 22.2 Validación técnica (clon limpio de `5174dab`)
 
 `npm ci` correcto. 557 pruebas superadas en 19 archivos: 0 fallidas, 0 omitidas, 0 pendientes (`todo`) y 0 marcadas como fallo esperado. No hay `skip`, `only`, `todo`, `fails` ni equivalentes. `tsc -b` sin errores y `npm run build` correcto.
 
@@ -1677,7 +1677,7 @@ Siguen vigentes, sin cambios:
 
 ## 28. Integración y cierre de la Fase 4 (Fase 4.6)
 
-La cadena 4.1–4.5 (de `6f8eb03` a `f6ff81a`, más este commit documental) se integra en `main` por fast-forward, sin cambios de implementación ni de pruebas (797). Se conservan todas las ramas anteriores.
+La cadena 4.1–4.5 (de `d78265e` a `f7e3dea`, más este commit documental) se integra en `main` por fast-forward, sin cambios de implementación ni de pruebas (797). Se conservan todas las ramas anteriores.
 
 | Criterio | Estado final de la Fase 4 |
 |---|---|
